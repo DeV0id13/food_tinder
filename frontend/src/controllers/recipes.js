@@ -1,5 +1,5 @@
 import {renderRecipeDetail} from '../components/recipe-card.js';
-import {CATALOG_PAGE_SIZE} from '../constants.js';
+import {CATALOG_PAGE_SIZES} from '../constants.js';
 import {setFavorites} from '../state/state.js';
 import {renderStatus} from '../utils/dom.js';
 import {UNDO_WINDOW_MS} from '../utils/swipe-notice.js';
@@ -97,7 +97,19 @@ export class RecipesController {
     this.catalogTimer = setTimeout(() => this.loadCatalog(), 250);
   }
 
+  changeCatalogPageSize(value) {
+    const size = value === 'all' ? 'all' : Number(value);
+    if (!CATALOG_PAGE_SIZES.includes(size) || size === this.state.catalogPageSize) return;
+    this.state.catalogPageSize = size;
+    this.state.catalogOffset = 0;
+    this.app.navigation.writeRoute();
+    return this.loadCatalog();
+  }
+
   async changeCatalogPage(offset) {
+    const size = this.state.catalogPageSize;
+    if (size === 'all' || !Number.isInteger(offset) || offset < 0
+      || offset % size !== 0 || offset === this.state.catalogOffset) return;
     this.state.catalogOffset = offset;
     this.app.navigation.writeRoute();
     await this.loadCatalog();
@@ -119,11 +131,11 @@ export class RecipesController {
       const page = await this.app.api.getRecipes({
         query: state.catalogQuery.trim(), meal: state.catalogMeal, maxTime: state.catalogMaxTime,
         favorites: state.session.authenticated && state.catalogFavoritesOnly, sort: state.catalogSort,
-        offset: state.catalogOffset, signal: abort.signal,
+        offset: state.catalogOffset, pageSize: state.catalogPageSize, signal: abort.signal,
       });
       if (!current()) return;
-      if (!page.results.length && state.catalogOffset >= page.count && state.catalogOffset) {
-        state.catalogOffset = Math.floor(Math.max(0, page.count - 1) / CATALOG_PAGE_SIZE) * CATALOG_PAGE_SIZE;
+      if (state.catalogPageSize !== 'all' && !page.results.length && state.catalogOffset >= page.count && state.catalogOffset) {
+        state.catalogOffset = Math.floor(Math.max(0, page.count - 1) / state.catalogPageSize) * state.catalogPageSize;
         this.app.navigation.writeRoute(true);
         return this.loadCatalog();
       }

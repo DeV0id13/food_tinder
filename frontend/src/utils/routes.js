@@ -1,4 +1,4 @@
-import {CATALOG_PAGE_SIZE, CATALOG_SORTS, COOKING_TIMES, FAVORITE_SORTS, MEAL_LABELS} from '../constants.js';
+import {CATALOG_PAGE_SIZE, CATALOG_PAGE_SIZES, CATALOG_SORTS, COOKING_TIMES, FAVORITE_SORTS, MEAL_LABELS} from '../constants.js';
 
 const VIEW_PATHS = {
   feed: '/',
@@ -35,13 +35,16 @@ export function readRoute({pathname, search}) {
     }
     const offset = Number(params.get('offset'));
     const sort = params.get('sort');
-    const catalogOffset = Number.isInteger(offset) && offset > 0 && offset <= 2_147_483_647
-      && offset % CATALOG_PAGE_SIZE === 0 ? offset : 0;
+    const rawSize = params.get('limit');
+    const size = rawSize === 'all' ? 'all' : Number(rawSize);
+    const catalogPageSize = CATALOG_PAGE_SIZES.includes(size) ? size : CATALOG_PAGE_SIZE;
+    const catalogOffset = catalogPageSize !== 'all' && Number.isInteger(offset)
+      && offset > 0 && offset <= 2_147_483_647 && offset % catalogPageSize === 0 ? offset : 0;
     return {
       view,
       filters: {
         catalogQuery: Array.from(query).slice(0, 200).join(''), catalogMeal: mealType, catalogMaxTime: maxTime,
-        catalogOffset,
+        catalogOffset, catalogPageSize,
         catalogSort: Object.hasOwn(CATALOG_SORTS, sort) ? sort : 'id',
         catalogFavoritesOnly: params.get('favorites') === '1',
       },
@@ -63,7 +66,8 @@ export function routeUrl(view, state, next, nextPlanId) {
     if (state.catalogMeal) params.set('meal', state.catalogMeal);
     if (state.catalogMaxTime) params.set('time', state.catalogMaxTime);
     if (state.catalogSort !== 'id') params.set('sort', state.catalogSort);
-    if (state.catalogOffset) params.set('offset', state.catalogOffset);
+    if (state.catalogPageSize !== CATALOG_PAGE_SIZE) params.set('limit', state.catalogPageSize);
+    if (state.catalogPageSize !== 'all' && state.catalogOffset) params.set('offset', state.catalogOffset);
     if (state.session.authenticated && state.catalogFavoritesOnly) params.set('favorites', '1');
   }
   if (view === 'favorites') {

@@ -11,6 +11,10 @@ from .models import Recipe
 from .serializers import RecipeDetailSerializer, RecipeSummarySerializer
 
 
+class CatalogPagination(StandardPagination):
+    max_limit = 120
+
+
 @extend_schema_view(
     get=extend_schema(
         parameters=[CatalogFilters],
@@ -20,7 +24,7 @@ from .serializers import RecipeDetailSerializer, RecipeSummarySerializer
 class RecipeListView(generics.ListAPIView):
     permission_classes = (AllowAny,)
     serializer_class = RecipeSummarySerializer
-    pagination_class = StandardPagination
+    pagination_class = CatalogPagination
     queryset = Recipe.objects.filter(is_active=True)
 
     def get_queryset(self) -> QuerySet[Recipe]:

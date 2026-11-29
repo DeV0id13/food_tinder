@@ -31,7 +31,7 @@ class CatalogFilters(serializers.Serializer):
         min_value=1,
         max_value=2_147_483_647,
         required=False,
-        help_text="По умолчанию 30. Значения больше 100 ограничиваются до 100.",
+        help_text="По умолчанию 30. Значения больше 120 ограничиваются до 120.",
     )
     offset = QueryInteger(
         min_value=0, max_value=2_147_483_647, required=False, help_text="По умолчанию 0."

@@ -1,9 +1,11 @@
+import {CATALOG_PAGE_SIZE} from '../constants.js';
+
 export function defaultFavoriteFilters() {
   return {query: '', meal: '', maxTime: 0, sort: 'added'};
 }
 
 export function defaultCatalogFilters() {
-  return {catalogQuery: '', catalogMeal: '', catalogMaxTime: 0, catalogFavoritesOnly: false, catalogSort: 'id', catalogOffset: 0};
+  return {catalogQuery: '', catalogMeal: '', catalogMaxTime: 0, catalogFavoritesOnly: false, catalogSort: 'id', catalogOffset: 0, catalogPageSize: CATALOG_PAGE_SIZE};
 }
 
 export function createInitialState() {
