@@ -260,3 +260,22 @@ test('shopping view rounds older fractional API data too and keeps checkboxes in
   assert.match(html, /3 шт\./);
   assert.match(html, /Куплено 1 из 2/);
 });
+
+test('numbered pagination marks the active page and all mode hides navigation', () => {
+  const state = createInitialState();
+  Object.assign(state, {
+    catalogStatus: 'ready', catalogOffset: 60, catalogPageSize: 60,
+    catalog: {count: 900, results: [{id: 1, title: 'Суп', meal_types: ['lunch'], cooking_time_minutes: 20}]},
+  });
+  const html = renderRecipesView(state);
+  assert.match(html, /data-change="catalog-page-size"/);
+  assert.match(html, /value="60" selected/);
+  assert.match(html, /value="120"/);
+  assert.match(html, /value="all"/);
+  assert.match(html, /aria-label="Страница 2" aria-current="page"/);
+  assert.match(html, /aria-label="Страница 15"/);
+  assert.match(html, /catalog-page-gap/);
+  state.catalogPageSize = 'all';
+  state.catalogOffset = 0;
+  assert.doesNotMatch(renderRecipesView(state), /data-action="catalog-page"/);
+});

@@ -138,7 +138,7 @@ def test_default_limit_is_30_and_offset_works(client):
     assert second["results"][0]["id"] > first["results"][-1]["id"]
 
 
-def test_requested_limit_is_capped_at_100(client):
+def test_requested_limit_is_capped_at_120(client):
     Recipe.objects.bulk_create(
         [
             Recipe(
@@ -152,13 +152,19 @@ def test_requested_limit_is_capped_at_100(client):
                 steps=["Cook."],
                 is_active=True,
             )
-            for index in range(105)
+            for index in range(125)
         ]
     )
     data = client.get("/api/v1/recipes/?limit=500").json()
-    assert data["count"] == 105
-    assert len(data["results"]) == 100
+    assert data["count"] == 125
+    assert len(data["results"]) == 120
     assert data["next"] is not None
+    for limit in (30, 60, 120):
+        page = client.get(f"/api/v1/recipes/?limit={limit}").json()
+        assert len(page["results"]) == limit
+        assert page["count"] == 125
+        second = client.get(f"/api/v1/recipes/?limit={limit}&offset={limit}").json()
+        assert second["results"][0]["id"] > page["results"][-1]["id"]
 
 
 def test_detail_prefetches_multiple_ingredients(client, recipe, ingredient):

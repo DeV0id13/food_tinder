@@ -1,7 +1,7 @@
 import {COOKING_TIMES, MEALS} from '../constants.js';
 import {escapeAttr} from '../utils/dom.js';
 
-export function renderRecipeFilters(scope, {query, meal, maxTime}, {extra, note = '', count, results}) {
+export function renderRecipeFilters(scope, {query, meal, maxTime}, {extra, note = '', count, results, summaryExtra = ''}) {
   const search = scope === 'catalog' ? 'recipe-search' : 'favorite-search';
   const resultsId = scope === 'catalog' ? 'recipe-results' : 'favorite-results';
   return `<div class="recipe-search">
@@ -24,7 +24,10 @@ export function renderRecipeFilters(scope, {query, meal, maxTime}, {extra, note 
       ${note}
       <div class="catalog-summary">
         <p data-${scope}-count role="status">${count}</p>
-        <button class="text-button" data-action="reset-${scope}">Сбросить фильтры</button>
+        <div class="catalog-summary-actions">
+          ${summaryExtra}
+          <button class="text-button" data-action="reset-${scope}">Сбросить фильтры</button>
+        </div>
       </div>
     </div>
     <section id="${resultsId}" data-${scope}-results ${scope === 'catalog' ? 'tabindex="-1"' : ''}>${results}</section>`;

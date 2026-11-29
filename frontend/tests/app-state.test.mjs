@@ -1251,3 +1251,34 @@ test('session expiry protects the draft until the original account signs in agai
   assert.equal(app.state.planDraft.plan.title, 'Черновик после истечения сессии');
   assert.equal(app.state.restoredDraft, true);
 });
+
+test('catalog size resets the page, survives reload and browser history, and retains filters', async () => {
+  const browser = createBrowser('/recipes?q=суп&limit=60&offset=60');
+  const requests = [];
+  const api = {getRecipes: async (request) => {
+    requests.push(request);
+    return recipePage([{id: 1, title: 'Суп'}], {count: 400});
+  }};
+  const app = createApp(api, browser);
+  await app.start();
+  assert.equal(app.state.catalogPageSize, 60);
+  assert.equal(requests.at(-1).offset, 60);
+  await app.onChange({target: {dataset: {change: 'catalog-page-size'}, value: '120'}});
+  assert.equal(app.state.catalogOffset, 0);
+  assert.equal(browser.location.searchParams.get('limit'), '120');
+  assert.equal(requests.at(-1).query, 'суп');
+  assert.equal(requests.at(-1).pageSize, 120);
+  await app.recipes.changeCatalogPage(240);
+  await app.onChange({target: {dataset: {change: 'catalog-page-size'}, value: 'all'}});
+  assert.equal(app.state.catalogOffset, 0);
+  assert.equal(browser.location.searchParams.get('limit'), 'all');
+  assert.equal(browser.location.searchParams.has('offset'), false);
+  assert.equal(requests.at(-1).pageSize, 'all');
+  const reloaded = createApp(api, createBrowser('/recipes?limit=all&offset=120'));
+  await reloaded.start();
+  assert.equal(reloaded.state.catalogPageSize, 'all');
+  assert.equal(reloaded.state.catalogOffset, 0);
+  browser.history.back();
+  assert.equal(app.state.catalogPageSize, 120);
+  assert.equal(app.state.catalogOffset, 240);
+});

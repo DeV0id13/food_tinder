@@ -1,5 +1,5 @@
 import {ApiClient} from './api-client.js';
-import {CATALOG_PAGE_SIZE} from '../constants.js';
+import {CATALOG_MAX_PAGE_SIZE, CATALOG_PAGE_SIZE} from '../constants.js';
 
 export class RealApi {
   constructor(client = new ApiClient()) {
@@ -57,12 +57,28 @@ export class RealApi {
     return this.client.request('preferences/feed/', {query: {limit: 30, offset: 0}});
   }
 
-  getRecipes({query, meal, maxTime, favorites, sort, offset = 0, signal} = {}) {
-    return this.client.request('recipes/', {
+  async getRecipes({query, meal, maxTime, favorites, sort, offset = 0, pageSize = CATALOG_PAGE_SIZE, signal} = {}) {
+    const all = pageSize === 'all';
+    const page = await this.client.request('recipes/', {
       query: {q: query, meal, max_time: maxTime || undefined, favorites: favorites ? 1 : undefined,
-        sort, limit: CATALOG_PAGE_SIZE, offset},
+        sort, limit: all ? CATALOG_MAX_PAGE_SIZE : pageSize, offset: all ? 0 : offset},
       signal,
     });
+    if (!all) return page;
+
+    // Explicit "all" mode still uses bounded server pages and the same filters.
+    const recipes = new Map(page.results.map((recipe) => [recipe.id, recipe]));
+    const visited = new Set();
+    let next = page.next;
+    while (next) {
+      signal?.throwIfAborted();
+      if (visited.has(next)) throw new Error('Pagination returned the same page twice.');
+      visited.add(next);
+      const batch = await this.client.request(next, {signal});
+      for (const recipe of batch.results) recipes.set(recipe.id, recipe);
+      next = batch.next;
+    }
+    return {count: recipes.size, next: null, previous: null, results: [...recipes.values()]};
   }
 
   getRecipe(recipeId) {

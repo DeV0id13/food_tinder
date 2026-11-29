@@ -21,7 +21,7 @@
 | GET | `/api/v1/recipes/` | Активные рецепты, `id` по возрастанию, страница `count/next/previous/results` |
 | GET | `/api/v1/recipes/<recipe_id>/` | Активный рецепт с шагами и составом; неактивный/неизвестный ID даёт 404 |
 
-Локальная `LimitOffsetPagination`: `limit=30` по умолчанию, максимум 100, `offset=0`. `RecipeSummary` содержит только `id`, `title`, `image_url`, `cooking_time_minutes`, `difficulty`, `base_servings`, `meal_types` и пять справочных показателей на порцию. `RecipeDetail` добавляет `description`, `steps` и `ingredients`; строка состава содержит только `ingredient_id`, `name`, `unit`, `quantity`. Decimal передаётся строкой с точкой; `quantity` всегда с тремя знаками. `slug` и `is_active` в DTO отсутствуют.
+Локальная `LimitOffsetPagination`: `limit=30` по умолчанию, максимум 120, `offset=0`. `RecipeSummary` содержит только `id`, `title`, `image_url`, `cooking_time_minutes`, `difficulty`, `base_servings`, `meal_types` и пять справочных показателей на порцию. `RecipeDetail` добавляет `description`, `steps` и `ingredients`; строка состава содержит только `ingredient_id`, `name`, `unit`, `quantity`. Decimal передаётся строкой с точкой; `quantity` всегда с тремя знаками. `slug` и `is_active` в DTO отсутствуют.
 
 Для загруженного файла `image_url` содержит путь `/media/recipes/…`. Лента и избранное используют тот же сериализатор, что и каталог.
 
@@ -72,8 +72,8 @@ PostgreSQL 16 хранит данные в `postgres_data`. Django хранит 
 `python manage.py check` и `pytest tests/catalog` выполняются с PostgreSQL.
 
 
-Выдача списка использует общий `StandardPagination` с лимитом 30 по умолчанию
-и максимумом 100. `catalog.selectors.get_recipe` возвращает активный рецепт
+Выдача списка использует `CatalogPagination` с лимитом 30 по умолчанию
+и максимумом 120. Другие endpoints сохраняют общий `StandardPagination`. `catalog.selectors.get_recipe` возвращает активный рецепт
 для новых назначений в рацион и свайпов. Снятие закладки допускает также
 неактивный рецепт.
 
@@ -89,7 +89,7 @@ PostgreSQL 16 хранит данные в `postgres_data`. Django хранит 
 | `max_time` | Положительное целое число минут. Верхняя граница включается. |
 | `favorites` | `1` оставляет закладки текущего пользователя. Гость получает пустую страницу. `0` оставляет все подходящие рецепты. |
 | `sort` | `id` по умолчанию, `title` по названию без учёта регистра в порядке сравнения БД, `time` по времени. Все направления по возрастанию. При равенстве используется `id` по возрастанию. |
-| `limit`, `offset` | Целые десятичные числа до 2147483647. `limit` от 1 (по умолчанию 30, сервер ограничивает страницу 100 строками), `offset` от 0 (по умолчанию 0). |
+| `limit`, `offset` | Целые десятичные числа до 2147483647. `limit` от 1 (по умолчанию 30, сервер ограничивает страницу 120 строками), `offset` от 0 (по умолчанию 0). |
 
 Некорректные значения известных параметров дают 400 с ошибками по полям.
 Смещение за концом списка возвращает пустой `results` и общий `count`.

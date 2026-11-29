@@ -1010,9 +1010,49 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
   .plan-workspace .slot-recipe { grid-column: 1 / -1; }
 }
 
+.catalog-summary-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+}
+
+.catalog-page-size {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.catalog-page-size select { width: auto; min-width: 5rem; }
+
 .catalog-pages {
   display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
-  margin-top: 1rem;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  font-variant-numeric: tabular-nums;
 }
+
+.catalog-pages-top { margin-bottom: 1.5rem; }
+.catalog-pages-bottom { margin-top: 2rem; }
+
+.catalog-page-button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+}
+
+.catalog-page-button:hover:not(:disabled) { background: var(--paper-deep); border-color: var(--line); }
+.catalog-page-button[aria-current='page'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.catalog-page-button[aria-current='page']:hover { background: var(--ink); color: var(--paper); }
+.catalog-page-button:disabled { opacity: 0.35; }
+.catalog-page-gap { padding: 0.25rem; color: var(--muted); }
