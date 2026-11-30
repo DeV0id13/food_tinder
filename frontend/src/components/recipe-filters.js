@@ -6,18 +6,18 @@ export function renderRecipeFilters(scope, {query, meal, maxTime}, {extra, note 
   const resultsId = scope === 'catalog' ? 'recipe-results' : 'favorite-results';
   return `<div class="recipe-search recipe-search-${scope}">
       <div class="recipe-search-top">
-      <label class="recipe-search-input">Поиск по названию
-        <input id="${search}" type="search" data-input="${search}"
-          value="${escapeAttr(query)}" placeholder="Например, борщ"
-          ${scope === 'catalog' ? 'maxlength="200"' : ''} autocomplete="off" aria-controls="${resultsId}" />
-      </label>
-      <div class="catalog-summary">
-        <p data-${scope}-count role="status">${count}</p>
-        <div class="catalog-summary-actions">
-          ${summaryExtra}
-          <button class="text-button" data-action="reset-${scope}">Сбросить фильтры</button>
+        <label class="recipe-search-input">Поиск по названию
+          <input id="${search}" type="search" data-input="${search}"
+            value="${escapeAttr(query)}" placeholder="Например, борщ"
+            ${scope === 'catalog' ? 'maxlength="200"' : ''} autocomplete="off" aria-controls="${resultsId}" />
+        </label>
+        <div class="catalog-summary">
+          <p data-${scope}-count role="status">${count}</p>
+          <div class="catalog-summary-actions">
+            ${summaryExtra}
+            <button class="text-button" data-action="reset-${scope}">Сбросить фильтры</button>
+          </div>
         </div>
-      </div>
       </div>
       <div class="catalog-filters">
         <label>Приём пищи<select data-change="${scope}-meal" aria-controls="${resultsId}">

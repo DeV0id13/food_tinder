@@ -46,4 +46,3 @@ export function renderRecipePagination({scope, size, offset, count, position}) {
     ${button(Math.min(total, current + 1), '›', 'Следующая страница', current === total)}
   </nav>`;
 }
-
