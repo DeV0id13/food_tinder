@@ -1344,3 +1344,33 @@ test('removing the last favorite on a page returns to the preceding page', async
   assert.match(app.root.innerHTML, /Показано: 1–30 из 30/);
   assert.equal(reads, 1);
 });
+
+test('daily meal changes preserve other days, require confirmation and persist in draft', async () => {
+  const original = savedPlan(1, [
+    {day_index: 0, meal_type: 'lunch', recipe_id: 5, servings: 1},
+    {day_index: 2, meal_type: 'lunch', recipe_id: 6, servings: 2},
+  ]);
+  const app = createApp({updatePlan: () => assert.fail('Changing meals must not send a write')});
+  app.state.initialLoading = false;
+  editSavedPlan(app, original);
+  const control = (day, value, checked) => ({
+    dataset: {change: 'plan-day-meal', dayIndex: String(day)}, value, checked,
+  });
+  await app.onChange({target: control(1, 'dinner', true)});
+  assert.deepEqual(app.state.planDraft.plan.day_meals, [['lunch'], ['lunch', 'dinner'], ['lunch']]);
+  app.navigation.askConfirmation = async () => false;
+  await app.onChange({target: control(2, 'lunch', false)});
+  assert.equal(app.state.planDraft.plan.slots.length, 2);
+  app.navigation.askConfirmation = async () => true;
+  await app.onChange({target: control(2, 'lunch', false)});
+  assert.deepEqual(app.state.planDraft.plan.day_meals, [['lunch'], ['lunch', 'dinner'], []]);
+  assert.equal(app.state.planDraft.plan.slots.length, 1);
+  assert.equal(original.slots.length, 2);
+  assert.match(app.root.innerHTML, /1 из 3 приёмов пищи заполнено/);
+  assert.match(app.root.innerHTML, /На этот день приёмы пищи не запланированы/);
+  assert.equal(app.state.planDraft.dirty, true);
+  await app.onChange({target: {dataset: {change: 'plan-duration'}, value: '7'}});
+  assert.deepEqual(app.state.planDraft.plan.day_meals.slice(3), [[], [], [], []]);
+  await app.onChange({target: {dataset: {change: 'plan-meal'}, value: 'dinner', checked: true}});
+  assert.ok(app.state.planDraft.plan.day_meals.every((day) => day.includes('dinner')));
+});

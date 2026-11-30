@@ -166,9 +166,7 @@ def create_plan(
         User.objects.select_for_update(no_key=True).only("pk").get(pk=user.pk)
         # Uniform schedules retain the digest used by already saved creation keys.
         digest_config = {
-            key: value
-            for key, value in config.items()
-            if key != "day_meals" or value is not None
+            key: value for key, value in config.items() if key != "day_meals" or value is not None
         }
         digest = sha256(dumps([digest_config, slots], sort_keys=True, default=str).encode()).hexdigest()
         existing = (

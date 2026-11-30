@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compatibleFavorites, buildPlanDays, slotFor} from '../src/utils/plans.js';
+import {compatibleFavorites, buildPlanDays, slotFor, duplicatePlanDraft, planDraftPayload, planContentKey, planProgress} from '../src/utils/plans.js';
 import {validationMessages} from '../src/api/errors.js';
 import {renderFeedView, visibleFeedRecipes} from '../src/views/feed-view.js';
 import {renderRecipeDetail} from '../src/components/recipe-card.js';
@@ -303,4 +303,24 @@ test('catalog and favorites share the search toolbar and numbered pagination', (
     assert.match(html, new RegExp(`Показано: 1–${size === 'all' ? 125 : size} из 125`));
   }
   assert.equal(state.favorites.length, 125);
+});
+
+test('daily schedule survives duplication and serialization and contributes to progress', () => {
+  const plan = {
+    id: 8, version: 1, title: 'План', start_date: '2027-04-05', duration_days: 3,
+    enabled_meals: ['breakfast', 'lunch', 'dinner'],
+    day_meals: [['breakfast', 'lunch'], [], ['dinner']],
+    slots: [{day_index: 2, meal_type: 'dinner', recipe_id: 1, servings: 2}],
+  };
+  assert.deepEqual(buildPlanDays(plan).map((day) => day.meals.length), [2, 0, 1]);
+  assert.deepEqual(planProgress(plan), {filled: 1, total: 3});
+  const copy = duplicatePlanDraft(plan, [{id: 1, meal_types: ['dinner']}]);
+  assert.deepEqual(copy.plan.day_meals, plan.day_meals);
+  assert.notEqual(copy.plan.day_meals, plan.day_meals);
+  assert.deepEqual(planDraftPayload(copy).day_meals, plan.day_meals);
+  assert.notEqual(planContentKey(plan), planContentKey({
+    ...plan, day_meals: [['breakfast'], ['lunch'], ['dinner']],
+  }));
+  const {slots, ...summary} = plan;
+  assert.deepEqual(planProgress({...summary, filled_slots: slots.length}), {filled: 1, total: 3});
 });

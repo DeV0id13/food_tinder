@@ -140,10 +140,7 @@ class MealPlanSummarySerializer(serializers.ModelSerializer):
         read_only_fields: tuple[str, ...] = fields
 
     def get_filled_slots(self, plan: MealPlan) -> int:
-        return sum(
-            slot.meal_type in plan.meals_for_day(slot.day_index)
-            for slot in plan.slots.all()
-        )
+        return sum(slot.meal_type in plan.meals_for_day(slot.day_index) for slot in plan.slots.all())
 
 
 class MealPlanSlotSerializer(serializers.ModelSerializer):
