@@ -279,3 +279,28 @@ test('numbered pagination marks the active page and all mode hides navigation', 
   state.catalogOffset = 0;
   assert.doesNotMatch(renderRecipesView(state), /data-action="catalog-page"/);
 });
+
+test('catalog and favorites share the search toolbar and numbered pagination', () => {
+  const state = createInitialState();
+  const recipes = Array.from({length: 125}, (_, index) => ({
+    id: index + 1, title: 'Суп', meal_types: ['lunch'], cooking_time_minutes: 20,
+  }));
+  Object.assign(state, {
+    session: {authenticated: true}, favoritesStatus: 'ready', favorites: recipes,
+    catalogStatus: 'ready', catalog: {count: recipes.length, results: recipes.slice(0, 30)},
+  });
+  const catalog = renderRecipesView(state);
+  assert.match(catalog, /recipe-search-top[\s\S]*recipe-search-input[\s\S]*catalog-summary[\s\S]*catalog-filters/);
+  assert.match(catalog, /Только избранные/);
+  for (const size of [30, 60, 120, 'all']) {
+    state.favoriteFilters.pageSize = size;
+    const html = renderFavoritesView(state);
+    assert.match(html, /recipe-search-top[\s\S]*recipe-search-input[\s\S]*catalog-summary[\s\S]*catalog-filters/);
+    assert.match(html, /data-change="favorites-page-size"/);
+    assert.doesNotMatch(html, /Только избранные/);
+    assert.equal((html.match(/<article class="recipe-tile"/g) || []).length, size === 'all' ? 125 : size);
+    assert.equal((html.match(/aria-current="page"/g) || []).length, size === 'all' ? 0 : 2);
+    assert.match(html, new RegExp(`Показано: 1–${size === 'all' ? 125 : size} из 125`));
+  }
+  assert.equal(state.favorites.length, 125);
+});

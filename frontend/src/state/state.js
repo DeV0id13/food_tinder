@@ -1,7 +1,7 @@
 import {CATALOG_PAGE_SIZE} from '../constants.js';
 
 export function defaultFavoriteFilters() {
-  return {query: '', meal: '', maxTime: 0, sort: 'added'};
+  return {query: '', meal: '', maxTime: 0, sort: 'added', pageSize: CATALOG_PAGE_SIZE, offset: 0};
 }
 
 export function defaultCatalogFilters() {
@@ -56,6 +56,7 @@ export function clearPrivateState(state) {
   state.lastSwipe = null;
   state.account = null;
   state.accountStatus = 'idle';
+  state.favoriteFilters.offset = 0;
   state.favorites = null;
   state.favoritesStatus = 'idle';
   state.favoriteIds = new Set();

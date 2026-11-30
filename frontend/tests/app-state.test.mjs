@@ -801,10 +801,10 @@ test('favorite filters survive reload and removing a bookmark updates the count 
     setFavorite: async (id, value) => assert.deepEqual([id, value], [2, false]),
   }, browser);
   await app.start();
-  assert.match(app.root.innerHTML, /Найдено 2 из 103/);
+  assert.match(app.root.innerHTML, /Показано: 1–2 из 2/);
   assert.ok(app.root.innerHTML.indexOf('Ёжики с рисом') < app.root.innerHTML.lastIndexOf('Ёжики'));
   await app.recipes.toggleFavorite(2);
-  assert.match(app.root.innerHTML, /Найдено 1 из 102/);
+  assert.match(app.root.innerHTML, /Показано: 1–1 из 1/);
   assert.doesNotMatch(app.root.innerHTML, /Ёжики с рисом/);
   assert.equal(reads, 1);
   assert.equal(browser.location.searchParams.get('sort'), 'time');
@@ -1281,4 +1281,66 @@ test('catalog size resets the page, survives reload and browser history, and ret
   browser.history.back();
   assert.equal(app.state.catalogPageSize, 120);
   assert.equal(app.state.catalogOffset, 240);
+});
+
+test('favorites restore page and size from URL, preserve all bookmarks and reset on filtering', async () => {
+  const browser = createBrowser('/favorites?limit=60&offset=60&sort=title');
+  const favorites = Array.from({length: 125}, (_, index) => ({
+    id: index + 1, title: index < 120 ? 'Суп' : 'Каша',
+    cooking_time_minutes: 20, meal_types: ['lunch'],
+  }));
+  let reads = 0;
+  const api = {getSession: async () => userA, getFavorites: async () => { reads++; return favorites; }};
+  const app = createApp(api, browser);
+  await app.start();
+  assert.equal(app.state.favoriteFilters.pageSize, 60);
+  assert.equal(app.state.favoriteFilters.offset, 60);
+  assert.match(app.root.innerHTML, /Показано: 61–120 из 125/);
+  await app.onChange({target: {dataset: {change: 'favorites-page-size'}, value: '120'}});
+  assert.equal(app.state.favoriteFilters.offset, 0);
+  assert.equal(browser.location.searchParams.get('limit'), '120');
+  app.recipes.changeFavoritePage(120);
+  assert.equal(browser.location.searchParams.get('offset'), '120');
+  assert.equal(app.state.favorites.length, 125);
+  assert.equal(app.state.favoriteIds.size, 125);
+  assert.equal(reads, 1);
+  browser.history.back();
+  await new Promise(setImmediate);
+  assert.equal(app.state.favoriteFilters.offset, 0);
+  browser.history.forward();
+  await new Promise(setImmediate);
+  assert.equal(app.state.favoriteFilters.offset, 120);
+  app.onInput({target: {dataset: {input: 'favorite-search'}, value: 'каша'}});
+  assert.equal(app.state.favoriteFilters.offset, 0);
+  assert.equal(browser.location.searchParams.has('offset'), false);
+  await app.onChange({target: {dataset: {change: 'favorites-page-size'}, value: 'all'}});
+  assert.equal(browser.location.searchParams.get('limit'), 'all');
+  const reloaded = createApp(api, createBrowser(browser.location.pathname + browser.location.search));
+  await reloaded.start();
+  assert.equal(reloaded.state.favoriteFilters.pageSize, 'all');
+  assert.equal(reloaded.state.favoriteFilters.query, 'каша');
+  assert.match(reloaded.root.innerHTML, /Показано: 1–5 из 5/);
+  await reloaded.onClick({target: {closest: () => ({dataset: {action: 'reset-favorites'}})}});
+  assert.equal(reloaded.state.favoriteFilters.pageSize, 'all');
+  assert.match(reloaded.root.innerHTML, /Показано: 1–125 из 125/);
+});
+
+test('removing the last favorite on a page returns to the preceding page', async () => {
+  const browser = createBrowser('/favorites?offset=30');
+  const favorites = Array.from({length: 31}, (_, index) => ({
+    id: index + 1, title: 'Суп', meal_types: ['lunch'], cooking_time_minutes: 20,
+  }));
+  let reads = 0;
+  const app = createApp({
+    getSession: async () => userA,
+    getFavorites: async () => { reads++; return favorites; },
+    setFavorite: async (id, value) => assert.deepEqual([id, value], [31, false]),
+  }, browser);
+  await app.start();
+  assert.match(app.root.innerHTML, /Показано: 31–31 из 31/);
+  await app.recipes.toggleFavorite(31);
+  assert.equal(app.state.favoriteFilters.offset, 0);
+  assert.equal(browser.location.searchParams.has('offset'), false);
+  assert.match(app.root.innerHTML, /Показано: 1–30 из 30/);
+  assert.equal(reads, 1);
 });

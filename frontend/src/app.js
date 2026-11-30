@@ -178,6 +178,7 @@ export class FoodTinderApp {
     if (action === 'retry-feed') return this.recipes.loadFeed();
     if (action === 'retry-recipes') return this.recipes.loadCatalog();
     if (action === 'catalog-page') return this.recipes.changeCatalogPage(Number(control.dataset.offset));
+    if (action === 'favorites-page') return this.recipes.changeFavoritePage(Number(control.dataset.offset));
     if (action === 'reset-catalog') {
       Object.assign(this.state, defaultCatalogFilters(), {catalogPageSize: this.state.catalogPageSize});
       const loading = this.recipes.changeCatalogFilters();
@@ -186,7 +187,7 @@ export class FoodTinderApp {
       return loading;
     }
     if (action === 'reset-favorites') {
-      this.state.favoriteFilters = defaultFavoriteFilters();
+      this.state.favoriteFilters = {...defaultFavoriteFilters(), pageSize: this.state.favoriteFilters.pageSize};
       this.navigation.writeRoute(true);
       this.render();
       this.root.querySelector?.('#favorite-search')?.focus();
@@ -288,6 +289,7 @@ export class FoodTinderApp {
   async onChange(event) {
     const {change} = event.target.dataset;
     if (change === 'catalog-page-size') return this.recipes.changeCatalogPageSize(event.target.value);
+    if (change === 'favorites-page-size') return this.recipes.changeFavoritePageSize(event.target.value);
     if (['catalog-meal', 'catalog-time', 'catalog-favorites', 'catalog-sort'].includes(change)) {
       if (change === 'catalog-meal') this.state.catalogMeal = event.target.value;
       if (change === 'catalog-time') this.state.catalogMaxTime = Number(event.target.value);

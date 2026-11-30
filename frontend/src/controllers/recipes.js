@@ -3,7 +3,7 @@ import {CATALOG_PAGE_SIZES} from '../constants.js';
 import {setFavorites} from '../state/state.js';
 import {renderStatus} from '../utils/dom.js';
 import {UNDO_WINDOW_MS} from '../utils/swipe-notice.js';
-import {favoriteSearchCount, renderFavoriteResults} from '../views/favorites-view.js';
+import {favoritePage, favoriteSearchCount, renderFavoriteResults} from '../views/favorites-view.js';
 import {catalogSearchCount, renderCatalogResults} from '../views/recipes-view.js';
 
 export class RecipesController {
@@ -159,6 +159,7 @@ export class RecipesController {
       if (!current()) return;
       setFavorites(this.state, favorites);
       this.state.favoritesStatus = 'ready';
+      this.normalizeFavoritePage();
     } catch (error) {
       if (!current()) return;
       this.state.favoritesStatus = 'error';
@@ -167,11 +168,40 @@ export class RecipesController {
     if (shouldRender && current()) this.app.render();
   }
 
-  updateFavoriteResults() {
-    this.app.navigation.writeRoute(true);
-    const results = this.root.querySelector('[data-favorites-results]');
+  normalizeFavoritePage() {
+    if (this.state.favoritesStatus !== 'ready') return;
+    const offset = favoritePage(this.state).offset;
+    if (offset === this.state.favoriteFilters.offset) return;
+    this.state.favoriteFilters.offset = offset;
+    if (this.state.view === 'favorites') this.app.navigation.writeRoute(true);
+  }
+
+  changeFavoritePageSize(value) {
+    const size = value === 'all' ? 'all' : Number(value);
+    const filters = this.state.favoriteFilters;
+    if (!CATALOG_PAGE_SIZES.includes(size) || filters.pageSize === size) return;
+    filters.pageSize = size;
+    filters.offset = 0;
+    this.updateFavoriteResults({replace: false, reset: false});
+  }
+
+  changeFavoritePage(offset) {
+    const filters = this.state.favoriteFilters;
+    if (filters.pageSize === 'all' || !Number.isInteger(offset) || offset < 0
+      || offset % filters.pageSize !== 0 || offset === filters.offset) return;
+    filters.offset = offset;
+    this.updateFavoriteResults({replace: false, reset: false});
+    this.root.querySelector?.('[data-favorites-results]')?.focus?.();
+  }
+
+  updateFavoriteResults({replace = true, reset = true} = {}) {
+    if (reset) this.state.favoriteFilters.offset = 0;
+    // Clamp before writing history, including after a filter shrinks the list.
+    if (this.state.favoritesStatus === 'ready') this.state.favoriteFilters.offset = favoritePage(this.state).offset;
+    this.app.navigation.writeRoute(replace);
+    const results = this.root.querySelector?.('[data-favorites-results]');
     if (results) results.innerHTML = renderFavoriteResults(this.state);
-    const count = this.root.querySelector('[data-favorites-count]');
+    const count = this.root.querySelector?.('[data-favorites-count]');
     if (count) count.textContent = favoriteSearchCount(this.state);
   }
 
@@ -272,6 +302,7 @@ export class RecipesController {
       if (!shouldFavorite && this.state.favoritesStatus === 'ready') {
         this.app.beginRequest('favorites');
         setFavorites(this.state, this.state.favorites.filter(({id}) => id !== recipeId));
+        this.normalizeFavoritePage();
       } else {
         await this.loadFavorites(false);
       }
