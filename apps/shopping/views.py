@@ -148,8 +148,7 @@ def purchase(request: Request, plan_id: ShoppingScope, ingredient_id: int) -> Re
 def clear_purchases(request: Request, plan_id: ShoppingScope) -> Response:
     with transaction.atomic():
         user = authenticated_user(request)
-        if plan_id != "all":
-            plan = get_locked_plan_for_user(user=user, plan_id=plan_id)
+        plan = None if plan_id == "all" else get_locked_plan_for_user(user=user, plan_id=plan_id)
         if request.data != {}:
             raise ValidationError({"non_field_errors": ["This request does not take a body."]})
         if plan is None:
