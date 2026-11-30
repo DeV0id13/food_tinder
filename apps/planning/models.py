@@ -30,6 +30,13 @@ class MealPlan(models.Model):
     start_date = models.DateField()
     duration_days = models.PositiveSmallIntegerField()
     enabled_meals = models.JSONField(validators=[validate_enabled_meals])
+    # Null retains the legacy uniform schedule without rewriting existing plans.
+    day_meals = models.JSONField(null=True, blank=True, default=None)
+
+    def meals_for_day(self, day_index: int) -> list[str]:
+        if not 0 <= day_index < self.duration_days:
+            return []
+        return self.enabled_meals if self.day_meals is None else self.day_meals[day_index]
 
     class Meta:
         constraints = [
