@@ -1,4 +1,5 @@
-import {CATALOG_PAGE_SIZE, CATALOG_PAGE_SIZES, CATALOG_SORTS, COOKING_TIMES, FAVORITE_SORTS, MEAL_LABELS} from '../constants.js';
+import {CATALOG_PAGE_SIZE, CATALOG_SORTS, COOKING_TIMES, FAVORITE_SORTS, MEAL_LABELS} from '../constants.js';
+import {parsePageOffset, parsePageSize} from '../components/recipe-pagination.js';
 
 const VIEW_PATHS = {
   feed: '/',
@@ -27,19 +28,17 @@ export function readRoute({pathname, search}) {
     const query = params.get('q') ?? '';
     const mealType = Object.hasOwn(MEAL_LABELS, meal) ? meal : '';
     const maxTime = COOKING_TIMES.includes(time) ? time : 0;
+    const sort = params.get('sort');
+    const size = parsePageSize(params.get('limit'));
+    const offset = parsePageOffset(params.get('offset'), size);
     if (view === 'favorites') {
-      const sort = params.get('sort');
       return {view, favoriteFilters: {
         query, meal: mealType, maxTime, sort: Object.hasOwn(FAVORITE_SORTS, sort) ? sort : 'added',
+        pageSize: size, offset,
       }};
     }
-    const offset = Number(params.get('offset'));
-    const sort = params.get('sort');
-    const rawSize = params.get('limit');
-    const size = rawSize === 'all' ? 'all' : Number(rawSize);
-    const catalogPageSize = CATALOG_PAGE_SIZES.includes(size) ? size : CATALOG_PAGE_SIZE;
-    const catalogOffset = catalogPageSize !== 'all' && Number.isInteger(offset)
-      && offset > 0 && offset <= 2_147_483_647 && offset % catalogPageSize === 0 ? offset : 0;
+    const catalogPageSize = size;
+    const catalogOffset = offset;
     return {
       view,
       filters: {
@@ -71,11 +70,13 @@ export function routeUrl(view, state, next, nextPlanId) {
     if (state.session.authenticated && state.catalogFavoritesOnly) params.set('favorites', '1');
   }
   if (view === 'favorites') {
-    const {query, meal, maxTime, sort} = state.favoriteFilters;
+    const {query, meal, maxTime, sort, pageSize, offset} = state.favoriteFilters;
     if (query) params.set('q', query);
     if (meal) params.set('meal', meal);
     if (maxTime) params.set('time', maxTime);
     if (sort !== 'added') params.set('sort', sort);
+    if (pageSize !== CATALOG_PAGE_SIZE) params.set('limit', pageSize);
+    if (pageSize !== 'all' && offset) params.set('offset', offset);
   }
   if (view === 'plans' && state.planMode === 'new') params.set('draft', 'new');
   if (view === 'plans' && state.planMode === 'edit') params.set('plan_id', state.activePlanId);
