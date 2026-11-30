@@ -35,6 +35,21 @@ export function formatUnit(unit) {
   return {g: 'г', ml: 'мл', pcs: 'шт.'}[unit] ?? unit;
 }
 
+// Shopping display only: round up in kg/l, keeping the original quantity in the API.
+export function formatShoppingQuantity(value, unit) {
+  const quantity = formatIngredientQuantity(value);
+  if (!['g', 'ml'].includes(unit) || !/^\d+$/.test(quantity)) {
+    return `${quantity} ${formatUnit(unit)}`;
+  }
+  const amount = BigInt(quantity);
+  const step = amount >= 1000n ? 100n : 10n;
+  const scale = 1000n / step;
+  const rounded = (amount + step - 1n) / step;
+  const fraction = String(rounded % scale).padStart(String(scale).length - 1, '0').replace(/0+$/, '');
+  const formatted = `${rounded / scale}${fraction ? `,${fraction}` : ''}`;
+  return `${formatted} ${unit === 'g' ? 'кг' : 'л'}`;
+}
+
 export function difficultyLabel(value) {
   const labels = ['Очень просто', 'Просто', 'Средне', 'Сложно', 'Для опытных'];
   return labels[Number(value) - 1] || `Сложность ${value}`;

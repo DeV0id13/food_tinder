@@ -4,7 +4,7 @@ import {compatibleFavorites, buildPlanDays, slotFor, duplicatePlanDraft, planDra
 import {validationMessages} from '../src/api/errors.js';
 import {renderFeedView, visibleFeedRecipes} from '../src/views/feed-view.js';
 import {renderRecipeDetail} from '../src/components/recipe-card.js';
-import {formatIngredientQuantity, formatQuantity} from '../src/utils/format.js';
+import {formatIngredientQuantity, formatQuantity, formatShoppingQuantity} from '../src/utils/format.js';
 import {filterRecipes} from '../src/utils/search.js';
 import {renderRecipesView} from '../src/views/recipes-view.js';
 import {favoriteMatches, renderFavoritesView} from '../src/views/favorites-view.js';
@@ -243,6 +243,18 @@ test('recipe detail displays whole ingredients without altering their raw values
   assert.deepEqual(recipe, original);
 });
 
+test('shopping quantities use kg/l and round upward at the requested precision', () => {
+  for (const [value, unit, expected] of [
+    ['1254', 'g', '1,3 кг'], ['874', 'ml', '0,88 л'], ['456', 'g', '0,46 кг'],
+    ['1000', 'g', '1 кг'], ['1001', 'ml', '1,1 л'], ['999', 'g', '1 кг'],
+    ['990', 'g', '0,99 кг'], ['900', 'ml', '0,9 л'], ['1', 'g', '0,01 кг'],
+    ['0', 'g', '0 кг'], ['2.333', 'pcs', '3 шт.'], ['1254', 'pcs', '1254 шт.'],
+    ['15.25', 'ml', '0,02 л'], ['3520', 'g', '3,6 кг'],
+  ]) {
+    assert.equal(formatShoppingQuantity(value, unit), expected);
+  }
+});
+
 test('shopping view rounds older fractional API data too and keeps checkboxes intact', () => {
   const state = createInitialState();
   Object.assign(state, {
@@ -256,7 +268,7 @@ test('shopping view rounds older fractional API data too and keeps checkboxes in
     ]},
   });
   const html = renderShell(state);
-  assert.match(html, /16 мл/);
+  assert.match(html, /title="16 мл">0,02 л<\/b>/);
   assert.match(html, /3 шт\./);
   assert.match(html, /Куплено 1 из 2/);
 });
