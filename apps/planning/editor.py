@@ -168,7 +168,9 @@ def create_plan(
         digest_config = {
             key: value for key, value in config.items() if key != "day_meals" or value is not None
         }
-        digest = sha256(dumps([digest_config, slots], sort_keys=True, default=str).encode()).hexdigest()
+        digest = sha256(
+            dumps([digest_config, slots], sort_keys=True, default=str).encode()
+        ).hexdigest()
         existing = (
             MealPlan.objects.select_for_update()
             .filter(user=user, creation_key=creation_key)
