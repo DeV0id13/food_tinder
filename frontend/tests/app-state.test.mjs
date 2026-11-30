@@ -1374,3 +1374,25 @@ test('daily meal changes preserve other days, require confirmation and persist i
   await app.onChange({target: {dataset: {change: 'plan-meal'}, value: 'dinner', checked: true}});
   assert.ok(app.state.planDraft.plan.day_meals.every((day) => day.includes('dinner')));
 });
+
+
+test('all shopping scope supports loading and purchase mutations', async () => {
+  const calls = [];
+  const item = {ingredient_id: 7, name: 'Рис', unit: 'g', quantity: '67', quantity_version: 'v1', purchased: false};
+  const app = createApp({
+    getShoppingList: async (id) => {
+      calls.push(['get', id]);
+      return {plan_id: id, items: [item]};
+    },
+    setPurchased: async (...args) => { calls.push(['set', ...args]); },
+  });
+  app.state.shoppingPlanId = 'all';
+  await app.shopping.loadShopping();
+  assert.equal(app.shopping.editableShoppingPlanId(), 'all');
+  await app.shopping.setPurchased('all', 7, true);
+  assert.deepEqual(calls, [
+    ['get', 'all'],
+    ['set', 'all', 7, {purchased: true, quantity_version: 'v1'}],
+    ['get', 'all'],
+  ]);
+});

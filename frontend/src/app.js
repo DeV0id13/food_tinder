@@ -227,7 +227,7 @@ export class FoodTinderApp {
     if (action === 'cancel-transfer') return this.plans.transfer.cancel(true);
     if (action === 'undo-transfer') return this.plans.undoTransfer();
     if (action === 'export-shopping') return this.shopping.exportShopping(control.dataset.fileType);
-    if (action === 'clear-purchases') return this.shopping.clearPurchases(Number(control.dataset.planId));
+    if (action === 'clear-purchases') return this.shopping.clearPurchases(control.dataset.planId === 'all' ? 'all' : Number(control.dataset.planId));
   }
 
   async onSubmit(event) {
@@ -327,13 +327,13 @@ export class FoodTinderApp {
     if (['plan-date', 'plan-duration', 'plan-meal', 'plan-day-meal'].includes(change)) return this.plans.changePlanSettings(event.target);
     if (change === 'shopping-plan') {
       this.state.error = null;
-      this.state.shoppingPlanId = Number(event.target.value);
+      this.state.shoppingPlanId = event.target.value === 'all' ? 'all' : Number(event.target.value);
       this.navigation.writeRoute();
       return this.shopping.loadShopping();
     }
     if (change === 'purchase') {
       const {planId, ingredientId} = event.target.dataset;
-      return this.shopping.setPurchased(Number(planId), Number(ingredientId), event.target.checked);
+      return this.shopping.setPurchased(planId === 'all' ? 'all' : Number(planId), Number(ingredientId), event.target.checked);
     }
   }
 }

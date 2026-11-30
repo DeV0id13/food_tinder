@@ -18,7 +18,6 @@ from apps.accounts.authentication import authenticated_user
 from apps.planning.selectors import get_locked_plan_for_user
 from common.schema import (
     NOT_FOUND,
-    PLAN_ID,
     SESSION_REQUIRED,
     VALIDATION_ERROR,
     DetailErrorSerializer,
@@ -32,7 +31,23 @@ from .serializers import (
     ShoppingListExportQuerySerializer,
     ShoppingListQuerySerializer,
 )
-from .services import checklist, get_shopping_list_for_user, set_purchased
+from .services import (
+    ShoppingScope,
+    all_shopping_data,
+    checklist,
+    clear_all_purchases,
+    get_shopping_list_for_user,
+    set_all_purchased,
+    set_purchased,
+)
+
+SHOPPING_SCOPE = OpenApiParameter(
+    "plan_id",
+    OpenApiTypes.STR,
+    OpenApiParameter.PATH,
+    required=True,
+    description='ID рациона или "all" для всех рационов.',
+)
 
 EXPORTERS = {
     "csv": (render_csv, "text/csv; charset=utf-8"),
@@ -66,7 +81,7 @@ class FileTypeContentNegotiation(BaseContentNegotiation):
         403: SESSION_REQUIRED,
         404: NOT_FOUND,
     },
-    summary="Покупки выбранного рациона с отметками",
+    summary="Покупки выбранного рациона или всех рационов с отметками",
 )
 @api_view(["GET"])
 def shopping_list(request: Request) -> Response:
@@ -74,8 +89,12 @@ def shopping_list(request: Request) -> Response:
     query.is_valid(raise_exception=True)
     plan_id = query.validated_data["plan_id"]
     with transaction.atomic():
-        plan = get_locked_plan_for_user(user=authenticated_user(request), plan_id=plan_id)
-        items, purchased = checklist(plan)
+        user = authenticated_user(request)
+        if plan_id == "all":
+            items, purchased, _ = all_shopping_data(user)
+        else:
+            plan = get_locked_plan_for_user(user=user, plan_id=plan_id)
+            items, purchased = checklist(plan)
     rows = ShoppingItemSerializer(items, many=True).data
     return Response(
         {
@@ -89,7 +108,7 @@ def shopping_list(request: Request) -> Response:
 @extend_schema(
     request=PurchaseSerializer,
     parameters=[
-        PLAN_ID,
+        SHOPPING_SCOPE,
         OpenApiParameter("ingredient_id", OpenApiTypes.INT64, OpenApiParameter.PATH, required=True),
     ],
     responses={
@@ -104,18 +123,23 @@ def shopping_list(request: Request) -> Response:
 )
 @api_view(["PUT"])
 @parser_classes([JSONParser])
-def purchase(request: Request, plan_id: int, ingredient_id: int) -> Response:
+def purchase(request: Request, plan_id: ShoppingScope, ingredient_id: int) -> Response:
     with transaction.atomic():
-        plan = get_locked_plan_for_user(user=authenticated_user(request), plan_id=plan_id)
+        user = authenticated_user(request)
+        if plan_id != "all":
+            plan = get_locked_plan_for_user(user=user, plan_id=plan_id)
         serializer = PurchaseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        set_purchased(plan, ingredient_id, **serializer.validated_data)
+        if plan_id == "all":
+            set_all_purchased(user, ingredient_id, **serializer.validated_data)
+        else:
+            set_purchased(plan, ingredient_id, **serializer.validated_data)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @never_cache
 @extend_schema(
-    parameters=[PLAN_ID],
+    parameters=[SHOPPING_SCOPE],
     responses={
         204: None,
         400: VALIDATION_ERROR,
@@ -127,12 +151,17 @@ def purchase(request: Request, plan_id: int, ingredient_id: int) -> Response:
 )
 @api_view(["DELETE"])
 @parser_classes([JSONParser])
-def clear_purchases(request: Request, plan_id: int) -> Response:
+def clear_purchases(request: Request, plan_id: ShoppingScope) -> Response:
     with transaction.atomic():
-        plan = get_locked_plan_for_user(user=authenticated_user(request), plan_id=plan_id)
+        user = authenticated_user(request)
+        if plan_id != "all":
+            plan = get_locked_plan_for_user(user=user, plan_id=plan_id)
         if request.data != {}:
             raise ValidationError({"non_field_errors": ["This request does not take a body."]})
-        plan.purchased_ingredients.all().delete()
+        if plan_id == "all":
+            clear_all_purchases(user)
+        else:
+            plan.purchased_ingredients.all().delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 

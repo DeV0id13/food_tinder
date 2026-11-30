@@ -51,7 +51,8 @@ export function readRoute({pathname, search}) {
   }
   const next = params.get('next');
   const rawPlanId = params.get('plan_id') ?? '';
-  const planId = /^\d+$/.test(rawPlanId) && Number.isSafeInteger(Number(rawPlanId))
+  const planId = rawPlanId === 'all' && (view === 'shopping' || (view === 'auth' && next === 'shopping'))
+    ? 'all' : /^\d+$/.test(rawPlanId) && Number.isSafeInteger(Number(rawPlanId))
     ? Number(rawPlanId) || null : null;
   if (view === 'plans') return {view, planId, planMode: planId ? 'edit' : params.get('draft') === 'new' ? 'new' : 'list'};
   if (view === 'shopping') return {view, planId};
