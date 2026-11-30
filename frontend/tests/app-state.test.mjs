@@ -5,6 +5,7 @@ import {ApiError} from '../src/api/errors.js';
 import {RealApi} from '../src/api/real-api.js';
 import {makePlanDraft} from '../src/utils/plans.js';
 import {setFavorites} from '../src/state/state.js';
+import {readRoute, routeUrl} from '../src/utils/routes.js';
 
 const userA = {authenticated: true, id: 1, email: 'a@example.com'};
 const userB = {authenticated: true, id: 2, email: 'b@example.com'};
@@ -1373,4 +1374,34 @@ test('daily meal changes preserve other days, require confirmation and persist i
   assert.deepEqual(app.state.planDraft.plan.day_meals.slice(3), [[], [], [], []]);
   await app.onChange({target: {dataset: {change: 'plan-meal'}, value: 'dinner', checked: true}});
   assert.ok(app.state.planDraft.plan.day_meals.every((day) => day.includes('dinner')));
+});
+
+
+test('all shopping scope supports loading and purchase mutations', async () => {
+  const calls = [];
+  const item = {ingredient_id: 7, name: 'Рис', unit: 'g', quantity: '67', quantity_version: 'v1', purchased: false};
+  const app = createApp({
+    getShoppingList: async (id) => {
+      calls.push(['get', id]);
+      return {plan_id: id, items: [item]};
+    },
+    setPurchased: async (...args) => { calls.push(['set', ...args]); },
+  });
+  app.state.shoppingPlanId = 'all';
+  await app.shopping.loadShopping();
+  assert.equal(app.shopping.editableShoppingPlanId(), 'all');
+  await app.shopping.setPurchased('all', 7, true);
+  assert.deepEqual(calls, [
+    ['get', 'all'],
+    ['set', 'all', 7, {purchased: true, quantity_version: 'v1'}],
+    ['get', 'all'],
+  ]);
+});
+
+
+test('all shopping selection is preserved in the URL and auth return', () => {
+  assert.deepEqual(readRoute({pathname: '/shopping', search: '?plan_id=all'}), {view: 'shopping', planId: 'all'});
+  assert.equal(routeUrl('shopping', {shoppingPlanId: 'all'}), '/shopping?plan_id=all');
+  assert.equal(readRoute({pathname: '/account', search: '?next=shopping&plan_id=all'}).planId, 'all');
+  assert.equal(readRoute({pathname: '/plans', search: '?plan_id=all'}).planId, null);
 });

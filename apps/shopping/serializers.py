@@ -3,13 +3,19 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from .calculation import ShoppingItem, format_quantity
+from .services import ShoppingScope
 
 MAX_BIGINT = 2**63 - 1
 FILE_TYPES = ("csv", "txt")
 
 
 class ShoppingListQuerySerializer(serializers.Serializer):
-    plan_id = serializers.IntegerField(min_value=1, max_value=MAX_BIGINT)
+    plan_id = serializers.CharField(help_text='ID рациона или "all" для всех рационов.')
+
+    def validate_plan_id(self, value: str) -> ShoppingScope:
+        if value == "all":
+            return "all"
+        return serializers.IntegerField(min_value=1, max_value=MAX_BIGINT).run_validation(value)
 
 
 class ShoppingListExportQuerySerializer(ShoppingListQuerySerializer):
@@ -54,5 +60,9 @@ class ShoppingChecklistItemSerializer(ShoppingItemSerializer):
 
 
 class ShoppingChecklistSerializer(serializers.Serializer):
-    plan_id = serializers.IntegerField()
+    plan_id = serializers.SerializerMethodField()
     items = ShoppingChecklistItemSerializer(many=True)
+
+    @extend_schema_field({"oneOf": [{"type": "integer"}, {"type": "string", "enum": ["all"]}]})
+    def get_plan_id(self, obj: dict[str, ShoppingScope]) -> ShoppingScope:
+        return obj["plan_id"]

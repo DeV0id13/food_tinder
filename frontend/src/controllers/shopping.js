@@ -25,10 +25,10 @@ export class ShoppingController {
 
   async loadShopping(shouldRender = true) {
     if (!this.state.session.authenticated || !this.state.shoppingPlanId) return;
-    const planId = Number(this.state.shoppingPlanId);
+    const planId = this.state.shoppingPlanId;
     const request = this.app.beginRequest('shopping');
     const current = () => this.app.isCurrentRequest('shopping', request)
-      && Number(this.state.shoppingPlanId) === planId;
+      && this.state.shoppingPlanId === planId;
     this.state.shopping = null;
     this.state.shoppingStatus = 'loading';
     if (shouldRender) this.app.render();
@@ -52,7 +52,7 @@ export class ShoppingController {
 
   editableShoppingPlanId() {
     return this.state.session.authenticated && this.state.shoppingStatus === 'ready'
-      && this.state.shopping?.plan_id === Number(this.state.shoppingPlanId)
+      && this.state.shopping?.plan_id === this.state.shoppingPlanId
       ? this.state.shopping.plan_id : null;
   }
 
@@ -67,15 +67,17 @@ export class ShoppingController {
 
   async clearPurchases(planId) {
     if (this.state.busy || planId !== this.editableShoppingPlanId()
-      || !this.state.shopping.items.some((item) => item.purchased)) return;
-    if (!await this.app.navigation.askConfirmation('Снять все отметки о покупках в выбранном рационе?', 'Снять отметки')
+      || (planId !== 'all' && !this.state.shopping.items.some((item) => item.purchased))) return;
+    const message = planId === 'all' ? 'Снять все отметки о покупках во всех рационах?'
+      : 'Снять все отметки о покупках в выбранном рационе?';
+    if (!await this.app.navigation.askConfirmation(message, 'Снять отметки')
       || this.state.view !== 'shopping' || planId !== this.editableShoppingPlanId()) return;
     await this.changePurchases(planId, () => this.app.api.clearPurchases(planId), '[data-action="refresh-shopping"]');
   }
 
   async changePurchases(planId, write, focusSelector) {
     const context = this.app.account.sessionContext();
-    const current = () => this.app.account.isCurrentSession(context) && Number(this.state.shoppingPlanId) === planId;
+    const current = () => this.app.account.isCurrentSession(context) && this.state.shoppingPlanId === planId;
     await this.app.runMutation('purchases', async () => {
       let stale = false;
       try {
@@ -102,7 +104,7 @@ export class ShoppingController {
     const context = this.app.account.sessionContext();
     await this.app.runMutation(`export-${fileType}`, async () => {
       const file = await this.app.api.downloadShoppingList(planId, fileType);
-      if (!this.app.account.isCurrentSession(context) || Number(this.state.shoppingPlanId) !== planId) return;
+      if (!this.app.account.isCurrentSession(context) || this.state.shoppingPlanId !== planId) return;
       saveBlob(file);
       this.app.toast(`Файл ${fileType.toUpperCase()} готов`);
     });

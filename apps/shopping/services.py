@@ -1,3 +1,8 @@
+from collections import defaultdict
+from dataclasses import replace
+from hashlib import sha256
+from typing import Literal
+
 from django.db.models import prefetch_related_objects
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound
@@ -8,6 +13,9 @@ from apps.planning.selectors import get_plan_for_user
 
 from .calculation import PlannedLine, ShoppingItem, aggregate_shopping_items
 from .models import PurchasedIngredient
+
+ShoppingScope = int | Literal["all"]
+Contribution = tuple[int, ShoppingItem]
 
 
 def collect_plan_lines(plan: MealPlan) -> list[PlannedLine]:
@@ -26,8 +34,13 @@ def collect_plan_lines(plan: MealPlan) -> list[PlannedLine]:
     ]
 
 
-def get_shopping_list_for_user(*, user: User, plan_id: int) -> tuple[int, list[ShoppingItem]]:
+def get_shopping_list_for_user(
+    *, user: User, plan_id: ShoppingScope
+) -> tuple[ShoppingScope, list[ShoppingItem]]:
     """Возвращает id плана и покупки. Чужой или несуществующий план — NotFound."""
+    if plan_id == "all":
+        items, _, _ = all_shopping_data(user, lock=False)
+        return plan_id, items
     plan = get_plan_for_user(user=user, plan_id=plan_id)
     return plan.id, aggregate_shopping_items(collect_plan_lines(plan))
 
@@ -69,3 +82,76 @@ def set_purchased(
         )
     else:
         marks.delete()
+
+
+def all_shopping_data(
+    user: User, *, lock: bool = True
+) -> tuple[list[ShoppingItem], set[int], dict[int, list[Contribution]]]:
+    """Aggregate raw lines across the owner's saved plans, rounding only the final total."""
+    plans_query = MealPlan.objects.filter(user=user).order_by("pk")
+    if lock:
+        plans_query = plans_query.select_for_update()
+    plans = list(
+        plans_query.prefetch_related(
+            "slots__recipe__ingredient_lines__ingredient", "purchased_ingredients"
+        )
+    )
+    lines: list[PlannedLine] = []
+    contributions: dict[int, list[Contribution]] = defaultdict(list)
+    incomplete: set[int] = set()
+    for plan in plans:
+        plan_lines = collect_plan_lines(plan)
+        lines.extend(plan_lines)
+        marks = {
+            mark.ingredient_id: mark.quantity_version for mark in plan.purchased_ingredients.all()
+        }
+        for item in aggregate_shopping_items(plan_lines):
+            contributions[item.ingredient_id].append((plan.id, item))
+            if marks.get(item.ingredient_id) != item.quantity_version:
+                incomplete.add(item.ingredient_id)
+
+    items = [
+        replace(
+            item,
+            quantity_version=sha256(
+                "|".join(
+                    f"{plan_id}:{part.quantity_version}"
+                    for plan_id, part in contributions[item.ingredient_id]
+                ).encode()
+            ).hexdigest(),
+        )
+        for item in aggregate_shopping_items(lines)
+    ]
+    return items, set(contributions) - incomplete, contributions
+
+
+def set_all_purchased(
+    user: User, ingredient_id: int, *, purchased: bool, quantity_version: str
+) -> None:
+    items, _, contributions = all_shopping_data(user)
+    item = next((item for item in items if item.ingredient_id == ingredient_id), None)
+    if item is None:
+        raise NotFound
+    if item.quantity_version != quantity_version:
+        raise StaleShoppingQuantity
+    for plan_id, part in contributions[ingredient_id]:
+        if purchased:
+            PurchasedIngredient.objects.update_or_create(
+                plan_id=plan_id,
+                ingredient_id=ingredient_id,
+                defaults={"quantity_version": part.quantity_version},
+            )
+        else:
+            PurchasedIngredient.objects.filter(
+                plan_id=plan_id, ingredient_id=ingredient_id
+            ).delete()
+
+
+def clear_all_purchases(user: User) -> None:
+    plan_ids = list(
+        MealPlan.objects.filter(user=user)
+        .order_by("pk")
+        .select_for_update()
+        .values_list("pk", flat=True)
+    )
+    PurchasedIngredient.objects.filter(plan_id__in=plan_ids).delete()

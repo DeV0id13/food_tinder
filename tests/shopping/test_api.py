@@ -663,3 +663,66 @@ def test_disabling_meal_on_one_day_recalculates_shopping_and_preserves_other_day
         item["name"]: (item["quantity"], item["purchased"])
         for item in checklist_items(client, plan)
     } == {"Рис": ("200", False), "Курица": ("300", False)}
+
+
+def test_all_plans_sum_before_rounding_and_isolate_owner(client, owner):
+    rice = create_ingredient("rice-all", "Рис", "g")
+    recipe = create_recipe("rice-all", base_servings=3, lines=[(rice, "100.000")])
+    for user in (owner, owner, create_user("foreign-all@example.com")):
+        add_slot(create_plan(user), recipe)
+    response = client.get(SHOPPING, {"plan_id": "all"})
+    assert response.status_code == 200
+    assert response.json()["plan_id"] == "all"
+    assert json_rows(response) == [("Рис", "67", "g")]
+    for file_type, parse in (("csv", csv_rows), ("txt", txt_rows)):
+        exported = client.get(EXPORT, {"plan_id": "all", "file_type": file_type})
+        assert exported.status_code == 200
+        assert [tuple(row) for row in parse(exported)] == [("Рис", "67", "g")]
+        assert f"shopping-list-all.{file_type}" in exported["Content-Disposition"]
+
+
+def test_all_purchases_sync_and_detect_changed_contributions(client, owner, contract_catalog):
+    first, second = create_plan(owner), create_plan(owner)
+    recipe, _ = contract_catalog
+    add_slot(first, recipe)
+    add_slot(second, recipe)
+    first_item = checklist_items(client, first)[0]
+    assert mark_purchased(client, first, first_item).status_code == 204
+
+    def all_item():
+        return client.get(SHOPPING, {"plan_id": "all"}).json()["items"][0]
+
+    def set_all(item, purchased):
+        return client.put(
+            f"{SHOPPING}all/purchases/{item['ingredient_id']}/",
+            {"purchased": purchased, "quantity_version": item["quantity_version"]},
+            format="json",
+        )
+
+    item = all_item()
+    assert not item["purchased"]
+    assert set_all(item, True).status_code == 204
+    assert all_item()["purchased"]
+    assert all(checklist_items(client, plan)[0]["purchased"] for plan in (first, second))
+    assert set_all(item, False).status_code == 204
+    assert not any(checklist_items(client, plan)[0]["purchased"] for plan in (first, second))
+    assert set_all(item, True).status_code == 204
+    add_slot(create_plan(owner), recipe)
+    assert not all_item()["purchased"]
+    assert set_all(item, False).status_code == 409
+    assert client.delete(f"{SHOPPING}all/purchases/").status_code == 204
+    assert not PurchasedIngredient.objects.filter(plan__user=owner).exists()
+
+
+def test_all_empty_and_guest(client):
+    assert client.get(SHOPPING, {"plan_id": "all"}).json() == {"plan_id": "all", "items": []}
+    assert APIClient().get(SHOPPING, {"plan_id": "all"}).status_code == 403
+    assert client.delete(f"{SHOPPING}all/purchases/").status_code == 204
+    assert (
+        client.put(
+            f"{SHOPPING}all/purchases/1/",
+            {"purchased": True, "quantity_version": "a" * 64},
+            format="json",
+        ).status_code
+        == 404
+    )
