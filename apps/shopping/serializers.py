@@ -10,11 +10,11 @@ FILE_TYPES = ("csv", "txt")
 
 
 class ShoppingListQuerySerializer(serializers.Serializer):
-    plan_id = serializers.CharField(description='ID рациона или "all" для всех рационов.')
+    plan_id = serializers.CharField(help_text='ID рациона или "all" для всех рационов.')
 
     def validate_plan_id(self, value: str) -> ShoppingScope:
         if value == "all":
-            return value
+            return "all"
         return serializers.IntegerField(min_value=1, max_value=MAX_BIGINT).run_validation(value)
 
 

@@ -718,8 +718,11 @@ def test_all_empty_and_guest(client):
     assert client.get(SHOPPING, {"plan_id": "all"}).json() == {"plan_id": "all", "items": []}
     assert APIClient().get(SHOPPING, {"plan_id": "all"}).status_code == 403
     assert client.delete(f"{SHOPPING}all/purchases/").status_code == 204
-    assert client.put(
-        f"{SHOPPING}all/purchases/1/",
-        {"purchased": True, "quantity_version": "a" * 64},
-        format="json",
-    ).status_code == 404
+    assert (
+        client.put(
+            f"{SHOPPING}all/purchases/1/",
+            {"purchased": True, "quantity_version": "a" * 64},
+            format="json",
+        ).status_code
+        == 404
+    )
