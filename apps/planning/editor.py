@@ -26,6 +26,7 @@ class PlanConfig(TypedDict):
     start_date: date
     duration_days: int
     enabled_meals: list[str]
+    day_meals: list[list[str]] | None
 
 
 class SlotData(TypedDict):
@@ -39,8 +40,8 @@ def _day_enabled(plan: MealPlan, day_index: int) -> bool:
     return 0 <= day_index < plan.duration_days
 
 
-def _meal_enabled(plan: MealPlan, meal_type: str) -> bool:
-    return meal_type in MEAL_TYPES and meal_type in plan.enabled_meals
+def _meal_enabled(plan: MealPlan, day_index: int, meal_type: str) -> bool:
+    return meal_type in plan.meals_for_day(day_index)
 
 
 def validate_slot_target(plan: MealPlan, day_index: int, meal_type: str) -> None:
@@ -49,8 +50,8 @@ def validate_slot_target(plan: MealPlan, day_index: int, meal_type: str) -> None
         errors["day_index"] = ["Day index is outside the plan period."]
     if meal_type not in MEAL_TYPES:
         errors["meal_type"] = ["Unknown meal type."]
-    elif not _meal_enabled(plan, meal_type):
-        errors["meal_type"] = ["This meal is not enabled for the plan."]
+    elif _day_enabled(plan, day_index) and not _meal_enabled(plan, day_index, meal_type):
+        errors["meal_type"] = ["This meal is not enabled for this day."]
     if errors:
         raise ValidationError(errors)
 
@@ -97,7 +98,7 @@ def _replace_slots(
     desired: dict[tuple[int, str], tuple[int, int]] = {}
     for slot in slots:
         key = (slot["day_index"], slot["meal_type"])
-        if not _day_enabled(plan, key[0]) or not _meal_enabled(plan, key[1]):
+        if not _day_enabled(plan, key[0]) or not _meal_enabled(plan, key[0], key[1]):
             raise ValidationError({"slots": ["A slot is outside the enabled meals or days."]})
         if key in desired:
             raise ValidationError({"slots": ["A meal can contain only one recipe."]})
@@ -163,7 +164,13 @@ def create_plan(
     if creation_key is not None:
         # Concurrent retries for the same owner must see the first committed result.
         User.objects.select_for_update(no_key=True).only("pk").get(pk=user.pk)
-        digest = sha256(dumps([config, slots], sort_keys=True, default=str).encode()).hexdigest()
+        # Uniform schedules retain the digest used by already saved creation keys.
+        digest_config = {
+            key: value for key, value in config.items() if key != "day_meals" or value is not None
+        }
+        digest = sha256(
+            dumps([digest_config, slots], sort_keys=True, default=str).encode()
+        ).hexdigest()
         existing = (
             MealPlan.objects.select_for_update()
             .filter(user=user, creation_key=creation_key)

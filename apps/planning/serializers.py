@@ -33,12 +33,40 @@ class MealPlanCreateSerializer(StrictSerializer):
         child=serializers.ChoiceField(choices=MEAL_TYPES),
         allow_empty=False,
     )
+    day_meals = serializers.ListField(
+        child=serializers.ListField(
+            child=serializers.ChoiceField(choices=MEAL_TYPES), max_length=4
+        ),
+        max_length=7,
+        required=False,
+        allow_null=True,
+        help_text="Приёмы пищи по индексам дней; null означает одинаковые настройки на все дни.",
+    )
 
     def validate(self, attrs: PlanConfig) -> PlanConfig:
         if attrs["start_date"] > date.max - timedelta(days=attrs["duration_days"] - 1):
             raise serializers.ValidationError(
                 {"start_date": ["The plan ends outside the calendar."]}
             )
+        schedule = attrs.get("day_meals")
+        if schedule is not None:
+            if len(schedule) != attrs["duration_days"]:
+                raise serializers.ValidationError(
+                    {"day_meals": ["Specify the meals for every day of the plan."]}
+                )
+            if any(len(meals) != len(set(meals)) for meals in schedule):
+                raise serializers.ValidationError(
+                    {"day_meals": ["Meals must not repeat within a day."]}
+                )
+            if {meal for meals in schedule for meal in meals} != set(attrs["enabled_meals"]):
+                raise serializers.ValidationError(
+                    {"day_meals": ["Enabled meals must equal the union of daily meals."]}
+                )
+            if all(set(meals) == set(attrs["enabled_meals"]) for meals in schedule):
+                schedule = None
+            else:
+                schedule = [[meal for meal in MEAL_TYPES if meal in meals] for meals in schedule]
+        attrs["day_meals"] = schedule
         return attrs
 
     def validate_duration_days(self, value: int) -> int:
@@ -91,6 +119,11 @@ class PlanMealsField(serializers.JSONField):
 class MealPlanSummarySerializer(serializers.ModelSerializer):
     filled_slots = serializers.SerializerMethodField()
     enabled_meals = PlanMealsField(read_only=True)
+    day_meals = serializers.ListField(
+        child=serializers.ListField(child=serializers.ChoiceField(choices=MEAL_TYPES)),
+        read_only=True,
+        allow_null=True,
+    )
 
     class Meta:
         model = MealPlan
@@ -99,6 +132,7 @@ class MealPlanSummarySerializer(serializers.ModelSerializer):
             "start_date",
             "duration_days",
             "enabled_meals",
+            "day_meals",
             "title",
             "version",
             "filled_slots",
@@ -107,8 +141,7 @@ class MealPlanSummarySerializer(serializers.ModelSerializer):
 
     def get_filled_slots(self, plan: MealPlan) -> int:
         return sum(
-            slot.day_index < plan.duration_days and slot.meal_type in plan.enabled_meals
-            for slot in plan.slots.all()
+            slot.meal_type in plan.meals_for_day(slot.day_index) for slot in plan.slots.all()
         )
 
 

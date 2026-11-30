@@ -324,7 +324,7 @@ export class FoodTinderApp {
       this.plans.persistDraft();
       return;
     }
-    if (['plan-date', 'plan-duration', 'plan-meal'].includes(change)) return this.plans.changePlanSettings(event.target);
+    if (['plan-date', 'plan-duration', 'plan-meal', 'plan-day-meal'].includes(change)) return this.plans.changePlanSettings(event.target);
     if (change === 'shopping-plan') {
       this.state.error = null;
       this.state.shoppingPlanId = Number(event.target.value);

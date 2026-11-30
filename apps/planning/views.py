@@ -46,7 +46,10 @@ SLOT_ADDRESS = [
         OpenApiTypes.STR,
         OpenApiParameter.PATH,
         required=True,
-        description="Один из включённых приёмов пищи: breakfast, lunch, snack или dinner.",
+        description=(
+            "Один из включённых для указанного дня приёмов пищи: "
+            "breakfast, lunch, snack или dinner."
+        ),
     ),
 ]
 

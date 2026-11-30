@@ -635,3 +635,31 @@ def test_atomic_editor_preserves_unchanged_marks_and_updates_shopping(
         "Курица": ("300", True),
         "Молоко": ("200", False),
     }
+
+
+def test_disabling_meal_on_one_day_recalculates_shopping_and_preserves_other_days(
+    client, owner, contract_catalog
+):
+    recipe, _ = contract_catalog
+    plan = create_plan(owner, duration_days=3, enabled_meals=("lunch",))
+    add_slot(plan, recipe, day_index=0, servings=2)
+    add_slot(plan, recipe, day_index=1, servings=2)
+    for item in checklist_items(client, plan):
+        assert mark_purchased(client, plan, item).status_code == 204
+
+    body = {
+        "start_date": "2026-10-01",
+        "duration_days": 3,
+        "enabled_meals": ["lunch"],
+        "day_meals": [["lunch"], [], ["lunch"]],
+        "slots": [{"day_index": 0, "meal_type": "lunch", "recipe_id": recipe.id, "servings": 2}],
+        "version": 1,
+    }
+    response = client.put(f"{PLANS}{plan.id}/", body, format="json")
+    assert response.status_code == 200
+    assert response.json()["filled_slots"] == 1
+    assert list(plan.slots.values_list("day_index", flat=True)) == [0]
+    assert {
+        item["name"]: (item["quantity"], item["purchased"])
+        for item in checklist_items(client, plan)
+    } == {"Рис": ("200", False), "Курица": ("300", False)}

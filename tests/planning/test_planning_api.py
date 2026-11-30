@@ -219,6 +219,69 @@ class TestPlanningAPI:
         assert self.client.post(BASE, {**payload, "slots": []}, format="json").status_code == 201
         assert self.client.get(f"{BASE}{saved['id']}/").status_code == 404
 
+    def test_daily_meals_validate_slots_and_preserve_legacy_plans(self):
+        user = self.create_user()
+        self.login(user)
+        recipe = self.create_recipe(meal_types=ALL_MEALS)
+        self.make_favorite(user, recipe)
+        schedule = [["breakfast", "lunch"], [], ["dinner"]]
+        payload = {
+            "start_date": "2026-12-12",
+            "duration_days": 3,
+            "enabled_meals": ["breakfast", "lunch", "dinner"],
+            "day_meals": schedule,
+            "creation_key": str(uuid4()),
+            "slots": [],
+        }
+        for invalid in (
+            schedule[:2],
+            [["breakfast", "breakfast", "lunch"], [], ["dinner"]],
+            [["breakfast"], [], ["dinner"]],
+            [["breakfast", "lunch"], ["snack"], ["dinner"]],
+        ):
+            assert (
+                self.client.post(BASE, {**payload, "day_meals": invalid}, format="json").status_code
+                == 400
+            )
+        created = self.client.post(BASE, payload, format="json")
+        assert created.status_code == 201
+        saved = created.json()
+        assert saved["day_meals"] == schedule
+        assert self.client.post(BASE, payload, format="json").status_code == 200
+        assert self.put_slot(saved["id"], 0, "dinner", recipe.id, 1).status_code == 400
+        assert self.put_slot(saved["id"], 1, "lunch", recipe.id, 1).status_code == 400
+        assert self.put_slot(saved["id"], 2, "dinner", recipe.id, 1).status_code == 200
+        assert self.client.get(f"{BASE}{saved['id']}/").json()["filled_slots"] == 1
+        updated = {
+            **payload,
+            "version": 2,
+            "day_meals": [["breakfast"], ["lunch"], ["dinner"]],
+            "slots": [],
+        }
+        updated.pop("creation_key")
+        updated["slots"] = [
+            {"day_index": 0, "meal_type": "lunch", "recipe_id": recipe.id, "servings": 1}
+        ]
+        url = f"{BASE}{saved['id']}/"
+        assert self.client.put(url, updated, format="json").status_code == 400
+        assert self.client.get(url).json()["day_meals"] == schedule
+        updated["slots"] = []
+        response = self.client.put(url, updated, format="json")
+        assert response.status_code == 200
+        assert response.json()["version"] == 3
+        assert response.json()["filled_slots"] == 0
+        assert response.json()["day_meals"] == updated["day_meals"]
+        legacy = self.create_plan(user, duration_days=3)
+        assert self.client.get(f"{BASE}{legacy.id}/").json()["day_meals"] is None
+        assert legacy.meals_for_day(2) == ["lunch", "dinner"]
+        assert legacy.meals_for_day(-1) == []
+        uniform = {
+            **payload,
+            "creation_key": str(uuid4()),
+            "day_meals": [payload["enabled_meals"]] * 3,
+        }
+        assert self.client.post(BASE, uniform, format="json").json()["day_meals"] is None
+
     def test_editor_failed_update_keeps_config_slots_and_version(self):
         user = self.create_user()
         self.login(user)
@@ -485,6 +548,7 @@ class TestPlanningAPI:
             "start_date",
             "duration_days",
             "enabled_meals",
+            "day_meals",
             "title",
             "version",
             "filled_slots",

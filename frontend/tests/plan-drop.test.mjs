@@ -94,3 +94,11 @@ test('an unavailable saved recipe can stay where it is but cannot move or swap',
     assert.equal(unavailableDraftSlot(moved, before.plan, subset), moved.slots[0]);
   }
 });
+
+test('daily meal settings restrict drag and drop to enabled destinations', () => {
+  const before = draft(savedSlot(stew, 2, breakfast()));
+  before.plan.day_meals = [['breakfast'], [], ['dinner']];
+  assert.equal(planDrop(favorite(stew), dinner(0), before, favorites).result, 'blocked');
+  assert.equal(planDrop(favorite(stew), breakfast(1), before, favorites).result, 'blocked');
+  assert.equal(planDrop(slot(before.plan.slots[0]), dinner(2), before, favorites).result, 'moved');
+});

@@ -1,9 +1,9 @@
 import {ApiError} from '../api/errors.js';
 import {generatePlanSlots} from '../utils/auto-plan.js';
 import {PlanTransfer} from '../components/plan-transfer.js';
-import {MEAL_LABELS} from '../constants.js';
+import {DURATIONS, MEAL_LABELS} from '../constants.js';
 import {PlanDrafts} from '../state/plan-drafts.js';
-import {compatibleFavorites, duplicatePlanDraft, hasValidPlanDates, includedSlots, makePlanDraft, planContentKey, planDraftPayload, slotFor} from '../utils/plans.js';
+import {applyDailyMeals, compatibleFavorites, dailyMeals, duplicatePlanDraft, hasValidPlanDates, includedSlots, makePlanDraft, mealsForDay, planContentKey, planDraftPayload, slotFor} from '../utils/plans.js';
 import {planDrop, unavailableDraftSlot} from '../utils/plan-drop.js';
 import {draftStatus} from '../views/plans-view.js';
 import {pickedRecipeTitle, renderPickerResults, renderSlotPicker} from '../views/slot-picker.js';
@@ -160,7 +160,7 @@ export class PlansController {
     if (this.dialog.open || this.state.busy || this.state.view !== 'plans' || planId !== this.editablePlanId()) return;
     const draft = this.state.planDraft;
     const plan = draft.plan;
-    if (!hasValidPlanDates(plan) || !Object.hasOwn(MEAL_LABELS, mealType) || !plan.enabled_meals.includes(mealType)
+    if (!hasValidPlanDates(plan) || !Object.hasOwn(MEAL_LABELS, mealType) || !mealsForDay(plan, dayIndex).includes(mealType)
       || !Number.isInteger(dayIndex) || dayIndex < 0 || dayIndex >= plan.duration_days) return;
     const slot = slotFor(plan, dayIndex, mealType);
     const picker = {
@@ -389,22 +389,36 @@ export class PlansController {
     const draft = this.state.planDraft;
     if (this.state.view !== 'plans' || !draft || this.state.busy) return;
     const {change} = control.dataset;
-    const next = {...draft.plan};
+    let next = {...draft.plan};
     if (change === 'plan-date') next.start_date = control.value;
-    if (change === 'plan-duration') next.duration_days = Number(control.value);
-    if (change === 'plan-meal') {
-      const meals = new Set(next.enabled_meals);
-      if (control.checked) meals.add(control.value);
-      else meals.delete(control.value);
-      next.enabled_meals = [...meals];
+    if (change === 'plan-duration') {
+      const duration = Number(control.value);
+      if (!DURATIONS.includes(duration)) return;
+      const schedule = dailyMeals(draft.plan);
+      next.duration_days = duration;
+      next = applyDailyMeals(next, Array.from({length: duration}, (_, day) =>
+        schedule[day] ?? schedule.at(-1)));
+    }
+    if (change === 'plan-meal' || change === 'plan-day-meal') {
+      if (!Object.hasOwn(MEAL_LABELS, control.value)) return;
+      const dayIndex = Number(control.dataset.dayIndex);
+      if (change === 'plan-day-meal' && (!Number.isInteger(dayIndex)
+        || dayIndex < 0 || dayIndex >= next.duration_days)) return;
+      const schedule = dailyMeals(next).map((day, index) => {
+        if (change === 'plan-day-meal' && index !== dayIndex) return day;
+        const meals = new Set(day);
+        if (control.checked) meals.add(control.value);
+        else meals.delete(control.value);
+        return [...meals];
+      });
+      next = applyDailyMeals(next, schedule);
     }
     if (next.start_date === draft.plan.start_date && next.duration_days === draft.plan.duration_days
-      && next.enabled_meals.length === draft.plan.enabled_meals.length
-      && next.enabled_meals.every((meal) => draft.plan.enabled_meals.includes(meal))) return;
+      && JSON.stringify(dailyMeals(next)) === JSON.stringify(dailyMeals(draft.plan))) return;
     const remaining = includedSlots(next);
     const removed = draft.plan.slots.length - remaining.length;
     const focus = change === 'plan-date'
-      ? '[data-change="plan-date"]' : `[data-change="${change}"][value="${control.value}"]`;
+      ? '[data-change="plan-date"]' : `[data-change="${change}"][value="${control.value}"]${change === 'plan-day-meal' ? `[data-day-index="${Number(control.dataset.dayIndex)}"]` : ''}`;
     const accepted = !removed || await this.app.navigation.askConfirmation(
       `После сохранения из рациона будут удалены блюда · ${removed}. Продолжить?`, 'Применить настройки',
     );

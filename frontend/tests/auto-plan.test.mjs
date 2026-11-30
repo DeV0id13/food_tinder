@@ -108,3 +108,18 @@ test('plan editor explains auto-fill and keeps explicit save separate', () => {
   assert.match(html, /Сохранить рацион/);
   assert.match(html, /Все изменения останутся черновиком/);
 });
+
+test('auto-fill respects different meals each day including a day off', () => {
+  const input = {
+    ...plan(3, ['breakfast', 'lunch', 'dinner']),
+    day_meals: [['breakfast', 'lunch'], [], ['dinner']],
+  };
+  const result = generatePlanSlots(input, [
+    favorite(1, ['breakfast']), favorite(2, ['lunch']), favorite(3, ['dinner']),
+  ]);
+  assert.equal(result.total, 3);
+  assert.equal(result.generated, 3);
+  assert.equal(result.missing, 0);
+  assert.deepEqual(result.slots.map(({day_index, meal_type}) => [day_index, meal_type]),
+    [[0, 'breakfast'], [0, 'lunch'], [2, 'dinner']]);
+});
