@@ -1078,3 +1078,7 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
 .catalog-page-button[aria-current='page']:hover { background: var(--ink); color: var(--paper); }
 .catalog-page-button:disabled { opacity: 0.35; }
 .catalog-page-gap { padding: 0.25rem; color: var(--muted); }
+
+.plan-day-meals { margin-block: 0.75rem 1rem; }
+.plan-day-meals legend { color: var(--muted); }
+.plan-day-empty { padding-block: 0.75rem; }

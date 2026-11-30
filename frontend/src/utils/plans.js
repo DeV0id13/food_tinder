@@ -9,12 +9,28 @@ export function slotFor(plan, dayIndex, mealType) {
   return plan?.slots?.find((slot) => slot.day_index === Number(dayIndex) && slot.meal_type === mealType) || null;
 }
 
+export function mealsForDay(plan, dayIndex) {
+  if (!Number.isInteger(dayIndex) || dayIndex < 0 || dayIndex >= plan.duration_days) return [];
+  return plan.day_meals?.[dayIndex] ?? plan.enabled_meals;
+}
+
+export function dailyMeals(plan) {
+  return Array.from({length: plan.duration_days}, (_, day) => [...mealsForDay(plan, day)]);
+}
+
+export function applyDailyMeals(plan, schedule) {
+  const enabled = MEALS.map(({id}) => id).filter((meal) => schedule.some((day) => day.includes(meal)));
+  const normalized = schedule.map((day) => enabled.filter((meal) => day.includes(meal)));
+  return {...plan, enabled_meals: enabled,
+    day_meals: normalized.every((day) => day.length === enabled.length) ? null : normalized};
+}
+
 export function buildPlanDays(plan) {
   if (!plan || !hasValidPlanDates(plan)) return [];
   return Array.from({length: plan.duration_days}, (_, dayIndex) => ({
     dayIndex,
     date: calendarDay(plan.start_date, dayIndex),
-    meals: MEALS.filter(({id}) => plan.enabled_meals.includes(id)).map((meal) => ({
+    meals: MEALS.filter(({id}) => mealsForDay(plan, dayIndex).includes(id)).map((meal) => ({
       ...meal,
       slot: slotFor(plan, dayIndex, meal.id),
     })),
@@ -49,13 +65,13 @@ export function planTitle(plan) {
 
 export function includedSlots(plan) {
   return plan.slots.filter(({day_index, meal_type}) =>
-    day_index >= 0 && day_index < plan.duration_days && plan.enabled_meals.includes(meal_type));
+    mealsForDay(plan, day_index).includes(meal_type));
 }
 
 export function planProgress(plan) {
   return {
     filled: plan.slots ? includedSlots(plan).length : plan.filled_slots ?? 0,
-    total: plan.duration_days * plan.enabled_meals.length,
+    total: dailyMeals(plan).reduce((total, meals) => total + meals.length, 0),
   };
 }
 
@@ -88,6 +104,7 @@ export function duplicatePlanDraft(source, favorites) {
     title: title ? title + copySuffix : '',
     duration_days: source.duration_days,
     enabled_meals: [...source.enabled_meals],
+    day_meals: source.day_meals ? structuredClone(source.day_meals) : null,
     slots: structuredClone(slots),
   });
   draft.duplicate = true;
@@ -98,10 +115,12 @@ export function duplicatePlanDraft(source, favorites) {
 }
 
 export function planContentKey(plan) {
-  const {title, enabled_meals, start_date, duration_days, slots} = planDraftPayload({plan});
-  return JSON.stringify([title, start_date, duration_days, [...enabled_meals].sort(),
+  const {title, enabled_meals, start_date, duration_days, slots, day_meals} = planDraftPayload({plan});
+  const content = [title, start_date, duration_days, [...enabled_meals].sort(),
     slots.map(({day_index, meal_type, recipe_id, servings}) =>
-      [day_index, meal_type, recipe_id, servings].join(':')).sort()]);
+      [day_index, meal_type, recipe_id, servings].join(':')).sort()];
+  if (day_meals) content.push(day_meals.map((meals) => [...meals].sort()));
+  return JSON.stringify(content);
 }
 
 export function planDraftPayload(draft) {
@@ -111,6 +130,7 @@ export function planDraftPayload(draft) {
     start_date: plan.start_date,
     duration_days: plan.duration_days,
     enabled_meals: plan.enabled_meals,
+    ...(plan.day_meals ? {day_meals: plan.day_meals} : {}),
     slots: includedSlots(plan).map(({day_index, meal_type, recipe_id, servings}) =>
       ({day_index, meal_type, recipe_id, servings})),
     ...(plan.id ? {version: plan.version} : {creation_key: draft.creationKey}),

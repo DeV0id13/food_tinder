@@ -1,5 +1,5 @@
 import {DURATIONS, MEAL_LABELS} from '../constants.js';
-import {hasValidPlanDates, slotFor} from './plans.js';
+import {hasValidPlanDates, mealsForDay, slotFor} from './plans.js';
 
 const isRecipeId = (id) => Number.isSafeInteger(id) && id > 0;
 const validServings = (servings) => Number.isInteger(servings) && servings >= 1 && servings <= 20;
@@ -8,7 +8,7 @@ const at = (slot, address) => slot.day_index === address.day_index && slot.meal_
 export function validSlot(plan, address) {
   return Boolean(address && Number.isInteger(address.day_index)
     && address.day_index >= 0 && address.day_index < plan.duration_days
-    && Object.hasOwn(MEAL_LABELS, address.meal_type) && plan.enabled_meals.includes(address.meal_type));
+    && Object.hasOwn(MEAL_LABELS, address.meal_type) && mealsForDay(plan, address.day_index).includes(address.meal_type));
 }
 
 function canTransferRecipe(recipe, meal) {

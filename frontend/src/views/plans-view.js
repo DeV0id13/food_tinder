@@ -1,6 +1,6 @@
 import {picture} from '../components/recipe-card.js';
 import {DURATIONS, MEALS} from '../constants.js';
-import {buildPlanDays, planProgress, planRange, planTitle} from '../utils/plans.js';
+import {buildPlanDays, dailyMeals, planProgress, planRange, planTitle} from '../utils/plans.js';
 import {escapeAttr, escapeHtml, renderStatus} from '../utils/dom.js';
 import {renderPlanLibrary, transferHandle} from './plan-library.js';
 import {renderPlansError} from '../components/plans-error.js';
@@ -107,13 +107,15 @@ function planEditor(state, library) {
             <fieldset><legend>Длительность</legend><div class="choice-row">
               ${DURATIONS.map((days) => `<label><input type="radio" name="duration_days" data-change="plan-duration" value="${days}" ${plan.duration_days === days ? 'checked' : ''} />${DURATION_LABELS[days]}</label>`).join('')}
             </div></fieldset>
-            <fieldset><legend>Приёмы пищи</legend><div class="choice-row meals-choice">
-              ${MEALS.map(({id, label}) => `<label><input type="checkbox" name="enabled_meals" data-change="plan-meal" value="${id}" ${plan.enabled_meals.includes(id) ? 'checked' : ''} />${label}</label>`).join('')}
+            <fieldset><legend>Приёмы пищи для всех дней</legend>
+              <p class="muted">Общая настройка включает или выключает приём пищи сразу во всех днях. Отдельные дни настройте в меню.</p>
+              <div class="choice-row meals-choice">
+              ${MEALS.map(({id, label}) => `<label><input type="checkbox" name="enabled_meals" data-change="plan-meal" value="${id}" ${dailyMeals(plan).every((day) => day.includes(id)) ? 'checked' : ''} />${label}${plan.enabled_meals.includes(id) && !dailyMeals(plan).every((day) => day.includes(id)) ? ' (часть дней)' : ''}</label>`).join('')}
             </div></fieldset>
           </fieldset>
           <section class="plan-auto-fill" aria-labelledby="auto-fill-title">
             <h3 id="auto-fill-title">Автоматически подобрать блюда</h3>
-            <p class="muted">Выберите период и приёмы пищи выше, затем укажите количество человек. Мы заполним меню блюдами из избранного без частых повторов.</p>
+            <p class="muted">Выберите период и приёмы пищи для каждого дня, затем укажите количество человек. Мы заполним меню блюдами из избранного без частых повторов.</p>
             <label for="plan-auto-servings">Человек (порций на каждое блюдо)
               <input id="plan-auto-servings" type="number" min="1" max="20" step="1"
                 data-change="plan-auto-servings" value="${escapeAttr(state.planDraft.generationServings ?? 1)}" ${disabled} />
@@ -136,7 +138,14 @@ function planEditor(state, library) {
         </header>
         ${dates.map((day) => `<section class="plan-day">
           <header class="plan-day-title"><h3 id="plan-day-${day.dayIndex}">${escapeHtml(DAY_FORMAT.format(day.date))}</h3></header>
-          <div class="slots-grid">${day.meals.map((meal) => slotCard(state, day.dayIndex, meal)).join('')}</div>
+          <fieldset class="plan-day-meals" ${disabled}>
+            <legend>Приёмы пищи · ${day.meals.length} из 4</legend>
+            <div class="choice-row meals-choice">
+              ${MEALS.map(({id, label}) => `<label><input type="checkbox" data-change="plan-day-meal"
+                data-day-index="${day.dayIndex}" value="${id}" ${day.meals.some((meal) => meal.id === id) ? 'checked' : ''} />${label}</label>`).join('')}
+            </div>
+          </fieldset>
+          ${day.meals.length ? `<div class="slots-grid">${day.meals.map((meal) => slotCard(state, day.dayIndex, meal)).join('')}</div>` : '<p class="muted plan-day-empty">На этот день приёмы пищи не запланированы.</p>'}
         </section>`).join('')}
       </section>
     </div>`;

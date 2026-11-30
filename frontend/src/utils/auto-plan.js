@@ -1,5 +1,5 @@
 import {MEALS} from '../constants.js';
-import {includedSlots} from './plans.js';
+import {includedSlots, mealsForDay, planProgress} from './plans.js';
 
 /**
  * Fill only missing meal slots by default. The result is a local draft; this
@@ -29,13 +29,12 @@ export function generatePlanSlots(plan, favorites, {servings = 1, replace = fals
     usedDays.get(slot.recipe_id).add(slot.day_index);
   }
 
-  const meals = MEALS.filter(({id}) => plan.enabled_meals.includes(id));
   let generated = 0;
   let missing = 0;
   let repeated = 0;
 
   for (let day = 0; day < plan.duration_days; day++) {
-    for (const {id: mealType} of meals) {
+    for (const {id: mealType} of MEALS.filter(({id}) => mealsForDay(plan, day).includes(id))) {
       if (slots.some((slot) => slot.day_index === day && slot.meal_type === mealType)) continue;
 
       const compatible = recipes.filter((recipe) => recipe.meal_types.includes(mealType));
@@ -75,5 +74,5 @@ export function generatePlanSlots(plan, favorites, {servings = 1, replace = fals
   slots.sort((a, b) => a.day_index - b.day_index
     || mealOrder.get(a.meal_type) - mealOrder.get(b.meal_type));
 
-  return {slots, generated, missing, repeated, total: plan.duration_days * meals.length};
+  return {slots, generated, missing, repeated, total: planProgress(plan).total};
 }
