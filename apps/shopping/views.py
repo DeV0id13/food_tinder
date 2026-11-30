@@ -16,12 +16,7 @@ from rest_framework.response import Response
 
 from apps.accounts.authentication import authenticated_user
 from apps.planning.selectors import get_locked_plan_for_user
-from common.schema import (
-    NOT_FOUND,
-    SESSION_REQUIRED,
-    VALIDATION_ERROR,
-    DetailErrorSerializer,
-)
+from common.schema import NOT_FOUND, SESSION_REQUIRED, VALIDATION_ERROR, DetailErrorSerializer
 
 from .exporters import render_csv, render_txt
 from .serializers import (
@@ -126,11 +121,10 @@ def shopping_list(request: Request) -> Response:
 def purchase(request: Request, plan_id: ShoppingScope, ingredient_id: int) -> Response:
     with transaction.atomic():
         user = authenticated_user(request)
-        if plan_id != "all":
-            plan = get_locked_plan_for_user(user=user, plan_id=plan_id)
+        plan = None if plan_id == "all" else get_locked_plan_for_user(user=user, plan_id=plan_id)
         serializer = PurchaseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if plan_id == "all":
+        if plan is None:
             set_all_purchased(user, ingredient_id, **serializer.validated_data)
         else:
             set_purchased(plan, ingredient_id, **serializer.validated_data)
@@ -158,7 +152,7 @@ def clear_purchases(request: Request, plan_id: ShoppingScope) -> Response:
             plan = get_locked_plan_for_user(user=user, plan_id=plan_id)
         if request.data != {}:
             raise ValidationError({"non_field_errors": ["This request does not take a body."]})
-        if plan_id == "all":
+        if plan is None:
             clear_all_purchases(user)
         else:
             plan.purchased_ingredients.all().delete()

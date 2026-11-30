@@ -14,7 +14,6 @@ from apps.planning.selectors import get_plan_for_user
 from .calculation import PlannedLine, ShoppingItem, aggregate_shopping_items
 from .models import PurchasedIngredient
 
-
 ShoppingScope = int | Literal["all"]
 Contribution = tuple[int, ShoppingItem]
 
@@ -35,7 +34,9 @@ def collect_plan_lines(plan: MealPlan) -> list[PlannedLine]:
     ]
 
 
-def get_shopping_list_for_user(*, user: User, plan_id: ShoppingScope) -> tuple[ShoppingScope, list[ShoppingItem]]:
+def get_shopping_list_for_user(
+    *, user: User, plan_id: ShoppingScope
+) -> tuple[ShoppingScope, list[ShoppingItem]]:
     """Возвращает id плана и покупки. Чужой или несуществующий план — NotFound."""
     if plan_id == "all":
         items, _, _ = all_shopping_data(user, lock=False)
@@ -102,8 +103,7 @@ def all_shopping_data(
         plan_lines = collect_plan_lines(plan)
         lines.extend(plan_lines)
         marks = {
-            mark.ingredient_id: mark.quantity_version
-            for mark in plan.purchased_ingredients.all()
+            mark.ingredient_id: mark.quantity_version for mark in plan.purchased_ingredients.all()
         }
         for item in aggregate_shopping_items(plan_lines):
             contributions[item.ingredient_id].append((plan.id, item))

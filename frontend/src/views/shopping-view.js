@@ -66,7 +66,7 @@ export function renderShoppingView(state) {
             ? '<span>Добавьте блюда в любой рацион.</span><button class="text-button" data-action="open-plans">Открыть рационы</button>'
             : `<span>Добавьте блюда в выбранный рацион.</span><button class="text-button" data-action="edit-plan" data-plan-id="${state.shoppingPlanId}">Открыть рацион</button>`}
         </div>`}
-        ${purchased ? `<button class="button button-small button-ghost" data-action="clear-purchases"
+        ${(purchased || (state.shoppingPlanId === 'all' && items.length)) ? `<button class="button button-small button-ghost" data-action="clear-purchases"
           data-plan-id="${state.shopping.plan_id}" ${disabled}>Снять все отметки</button>` : ''}
       </section>
       <aside class="export-card" aria-labelledby="export-title">

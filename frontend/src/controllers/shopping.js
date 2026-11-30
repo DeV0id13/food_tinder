@@ -67,8 +67,10 @@ export class ShoppingController {
 
   async clearPurchases(planId) {
     if (this.state.busy || planId !== this.editableShoppingPlanId()
-      || !this.state.shopping.items.some((item) => item.purchased)) return;
-    if (!await this.app.navigation.askConfirmation(planId === 'all' ? 'Снять все отметки о покупках во всех рационах?' : 'Снять все отметки о покупках в выбранном рационе?', 'Снять отметки')
+      || (planId !== 'all' && !this.state.shopping.items.some((item) => item.purchased))) return;
+    const message = planId === 'all' ? 'Снять все отметки о покупках во всех рационах?'
+      : 'Снять все отметки о покупках в выбранном рационе?';
+    if (!await this.app.navigation.askConfirmation(message, 'Снять отметки')
       || this.state.view !== 'shopping' || planId !== this.editableShoppingPlanId()) return;
     await this.changePurchases(planId, () => this.app.api.clearPurchases(planId), '[data-action="refresh-shopping"]');
   }

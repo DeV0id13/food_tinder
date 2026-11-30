@@ -5,6 +5,7 @@ import {ApiError} from '../src/api/errors.js';
 import {RealApi} from '../src/api/real-api.js';
 import {makePlanDraft} from '../src/utils/plans.js';
 import {setFavorites} from '../src/state/state.js';
+import {readRoute, routeUrl} from '../src/utils/routes.js';
 
 const userA = {authenticated: true, id: 1, email: 'a@example.com'};
 const userB = {authenticated: true, id: 2, email: 'b@example.com'};
@@ -1395,4 +1396,12 @@ test('all shopping scope supports loading and purchase mutations', async () => {
     ['set', 'all', 7, {purchased: true, quantity_version: 'v1'}],
     ['get', 'all'],
   ]);
+});
+
+
+test('all shopping selection is preserved in the URL and auth return', () => {
+  assert.deepEqual(readRoute({pathname: '/shopping', search: '?plan_id=all'}), {view: 'shopping', planId: 'all'});
+  assert.equal(routeUrl('shopping', {shoppingPlanId: 'all'}), '/shopping?plan_id=all');
+  assert.equal(readRoute({pathname: '/account', search: '?next=shopping&plan_id=all'}).planId, 'all');
+  assert.equal(readRoute({pathname: '/plans', search: '?plan_id=all'}).planId, null);
 });
