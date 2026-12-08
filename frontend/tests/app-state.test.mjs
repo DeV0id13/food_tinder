@@ -1405,3 +1405,115 @@ test('all shopping selection is preserved in the URL and auth return', () => {
   assert.equal(readRoute({pathname: '/account', search: '?next=shopping&plan_id=all'}).planId, 'all');
   assert.equal(readRoute({pathname: '/plans', search: '?plan_id=all'}).planId, null);
 });
+
+test('shopping retry loads both the plan list and purchases after a network error', async () => {
+  let attempts = 0;
+  const reads = [];
+  const app = createApp({
+    getPlans: async () => {
+      if (++attempts === 1) throw networkError();
+      return [savedPlan(1)];
+    },
+    getShoppingList: async (id) => {
+      reads.push(id);
+      return {plan_id: id, items: []};
+    },
+  });
+  Object.assign(app.state, {initialLoading: false, view: 'shopping'});
+  await app.shopping.loadShoppingView();
+  assert.equal(app.state.plansStatus, 'error');
+  await app.onClick({target: {closest: () => ({dataset: {action: 'retry-plans'}})}});
+  assert.deepEqual(reads, [1]);
+  assert.equal(app.state.shoppingStatus, 'ready');
+  assert.equal(app.state.error, null);
+  assert.match(app.root.innerHTML, /Список покупок пуст/);
+});
+
+for (const plans of [[savedPlan(2)], []]) {
+  test(`obsolete shopping URL is corrected with ${plans.length} remaining plans`, async () => {
+    const browser = createBrowser('/shopping?plan_id=99');
+    const reads = [];
+    const app = createApp({
+      getPlans: async () => plans,
+      getShoppingList: async (id) => {
+        reads.push(id);
+        return {plan_id: id, items: []};
+      },
+    }, browser);
+    Object.assign(app.state, {initialLoading: false, view: 'shopping', shoppingPlanId: 99});
+    await app.shopping.loadShoppingView();
+    const id = plans[0]?.id ?? null;
+    assert.equal(app.state.shoppingPlanId, id);
+    assert.equal(browser.location.search, id ? '?plan_id=2' : '');
+    assert.deepEqual(reads, id ? [id] : []);
+    assert.equal(app.state.shoppingStatus, id ? 'ready' : 'idle');
+    assert.equal(app.state.error, null);
+  });
+}
+
+test('shopping recovers from a plan deleted in another tab without retrying its ID', async () => {
+  const reads = [];
+  const browser = createBrowser('/shopping?plan_id=1');
+  const app = createApp({
+    getPlans: async () => [savedPlan(2)],
+    getShoppingList: async (id) => {
+      reads.push(id);
+      if (id === 1) throw new ApiError({type: 'not_found', status: 404});
+      return {plan_id: id, items: []};
+    },
+  }, browser);
+  Object.assign(app.state, {initialLoading: false, view: 'shopping', shoppingPlanId: 1,
+    plansStatus: 'ready', plans: [savedPlan(1), savedPlan(2)]});
+  await app.shopping.loadShoppingView();
+  assert.deepEqual(reads, [1, 2]);
+  assert.equal(app.state.shoppingPlanId, 2);
+  assert.equal(app.state.shoppingStatus, 'ready');
+  assert.equal(app.state.error, null);
+  assert.equal(browser.location.search, '?plan_id=2');
+});
+
+test('guest feed fetches the next page, preserves undo and stops only at the end', async () => {
+  const first = Array.from({length: 30}, (_, i) => ({id: i + 1, title: `Рецепт ${i + 1}`}));
+  const last = {id: 31, title: 'Следующая страница'};
+  const next = '/api/v1/preferences/feed/?limit=30&offset=30';
+  const calls = [];
+  const app = createApp({
+    getFeed: async (url) => {
+      calls.push(url ?? null);
+      return url === next ? recipePage([last], {count: 31}) : recipePage(first, {count: 31, next});
+    },
+    swipe: () => assert.fail('Guest called the server'),
+  });
+  app.account.setSession(guest);
+  app.state.initialLoading = false;
+  await app.recipes.loadFeed();
+  for (const recipe of first) await app.recipes.swipe(recipe.id, 'dislike');
+  assert.deepEqual(calls, [null, next]);
+  assert.match(app.root.innerHTML, /Следующая страница/);
+  await app.recipes.undoSwipe();
+  assert.equal(app.state.guestHidden.has(30), false);
+  assert.match(app.root.innerHTML, /Рецепт 30/);
+  await app.recipes.swipe(30, 'dislike');
+  await app.recipes.swipe(31, 'dislike');
+  assert.match(app.root.innerHTML, /В ленте пока пусто/);
+  assert.deepEqual(calls, [null, next]);
+});
+
+test('guest feed skips locally hidden pages when returning to the feed', async () => {
+  const next = '/api/v1/preferences/feed/?limit=30&offset=30';
+  const calls = [];
+  const app = createApp({
+    getFeed: async (url) => {
+      calls.push(url ?? null);
+      return url === next ? recipePage([{id: 31, title: 'Новый рецепт'}])
+        : recipePage([{id: 1, title: 'Скрытый рецепт'}], {next});
+    },
+  });
+  app.account.setSession(guest);
+  app.state.initialLoading = false;
+  app.state.guestHidden.add(1);
+  await app.recipes.loadFeed();
+  assert.deepEqual(calls, [null, next]);
+  assert.match(app.root.innerHTML, /Новый рецепт/);
+  assert.doesNotMatch(app.root.innerHTML, /Скрытый рецепт/);
+});

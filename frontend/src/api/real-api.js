@@ -53,8 +53,9 @@ export class RealApi {
     return results;
   }
 
-  getFeed() {
-    return this.client.request('preferences/feed/', {query: {limit: 30, offset: 0}});
+  getFeed(next = null) {
+    return next ? this.client.request(next)
+      : this.client.request('preferences/feed/', {query: {limit: 30, offset: 0}});
   }
 
   async getRecipes({query, meal, maxTime, favorites, sort, offset = 0, pageSize = CATALOG_PAGE_SIZE, signal} = {}) {

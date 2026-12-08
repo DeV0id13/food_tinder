@@ -16,14 +16,32 @@ export class ShoppingController {
   async loadShoppingView() {
     const view = 'shopping';
     const request = this.app.beginRequest('shopping-view');
-    if (!this.state.plans || this.state.plansStatus !== 'ready') await this.app.plans.loadPlans(false);
-    if (!this.app.isCurrentRequest('shopping-view', request) || this.state.view !== view) return;
-    this.state.shoppingPlanId ??= this.state.activePlanId ?? this.state.plans?.[0]?.id ?? null;
-    if (this.state.plans?.length) await this.loadShopping();
-    this.app.render();
+    const current = () => this.app.isCurrentRequest('shopping-view', request) && this.state.view === view;
+    const selected = this.state.shoppingPlanId;
+    if (!this.state.plans || this.state.plansStatus !== 'ready'
+      || (selected && selected !== 'all' && !this.state.plans.some(({id}) => id === selected))) {
+      await this.app.plans.loadPlans(false);
+    }
+    if (!current()) return;
+    if (this.state.plansStatus === 'ready') {
+      this.reconcileSelection();
+      if (this.state.plans.length) await this.loadShopping();
+      else this.invalidateShopping();
+    }
+    if (current()) this.app.render();
   }
 
-  async loadShopping(shouldRender = true) {
+  reconcileSelection() {
+    const {shoppingPlanId, plans} = this.state;
+    if (shoppingPlanId === 'all' || plans.some(({id}) => id === shoppingPlanId)) return false;
+    this.state.shoppingPlanId = plans[0]?.id ?? null;
+    if (shoppingPlanId === this.state.shoppingPlanId) return false;
+    this.app.navigation.writeRoute(true);
+    if (shoppingPlanId) this.app.toast('Рацион больше недоступен.');
+    return true;
+  }
+
+  async loadShopping(shouldRender = true, recoverMissing = true) {
     if (!this.state.session.authenticated || !this.state.shoppingPlanId) return;
     const planId = this.state.shoppingPlanId;
     const request = this.app.beginRequest('shopping');
@@ -39,6 +57,22 @@ export class ShoppingController {
       this.state.shoppingStatus = 'ready';
     } catch (error) {
       if (!current()) return;
+      // Another tab may have deleted the selected plan after the list was loaded.
+      if (error.status === 404 && recoverMissing && planId !== 'all' && this.state.view === 'shopping') {
+        await this.app.plans.loadPlans(false);
+        if (!current() || this.state.view !== 'shopping') return;
+        if (this.state.plansStatus !== 'ready') {
+          this.state.shoppingStatus = 'error';
+          if (shouldRender) this.app.render();
+          return;
+        }
+        if (this.reconcileSelection()) {
+          this.invalidateShopping();
+          if (this.state.plans.length) return this.loadShopping(shouldRender, false);
+          if (shouldRender) this.app.render();
+          return;
+        }
+      }
       this.state.shoppingStatus = 'error';
       await this.app.handleError(error, current);
     }

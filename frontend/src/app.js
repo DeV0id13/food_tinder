@@ -195,7 +195,9 @@ export class FoodTinderApp {
     }
     if (action === 'retry-favorites') return this.recipes.loadFavorites();
     if (action === 'retry-account') return this.account.loadAccount();
-    if (action === 'retry-plans') return this.plans.loadPlans();
+    if (action === 'retry-plans') {
+      return this.state.view === 'shopping' ? this.shopping.loadShoppingView() : this.plans.loadPlans();
+    }
     if (action === 'retry-active-plan') return this.plans.loadActivePlan();
     if ((action === 'retry-shopping' || action === 'refresh-shopping') && !this.state.busy) return this.shopping.loadShopping();
     if (action === 'close-dialog') return this.navigation.dismissDialog();
