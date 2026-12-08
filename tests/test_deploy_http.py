@@ -94,7 +94,8 @@ def test_smoke_stops_after_six_readiness_failures(http_smoke):
     assert requests == [(READY_PATH, HOST)] * 6
 
 
-def test_deploy_heredoc_passes_no_stdin_to_checks(tmp_path):
+@pytest.mark.parametrize("permission_status", [0, 42, 7])
+def test_deploy_heredoc_passes_no_stdin_to_checks(tmp_path, permission_status):
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
     step = next(step for step in workflow["jobs"]["deploy"]["steps"] if step.get("run"))
     remote_script = step["run"].split("<<'REMOTE'\n", 1)[1].split("\nREMOTE\n", 1)[0]
@@ -115,6 +116,18 @@ def test_deploy_heredoc_passes_no_stdin_to_checks(tmp_path):
         """#!/bin/sh
 case " $* " in
   *" ps --status running --services "*) printf 'postgres\nweb\nproxy\n' ;;
+  *" run --rm "*)
+    if read -r unexpected; then
+      printf 'Deploy run inherited the script stdin\n' >&2
+      exit 27
+    fi
+    case " $* " in
+      *" --user root "*) printf 'repair volumes\n' ;;
+      *"exit 42"*) exit "$FOODTINDER_PERMISSION_STATUS" ;;
+      *"manage.py migrate"*) printf 'migrate as app\n' ;;
+      *) exit 28 ;;
+    esac
+    ;;
   *" exec -T web "*)
     if read -r unexpected; then
       printf 'Deploy exec inherited the script stdin\n' >&2
@@ -136,13 +149,26 @@ esac
             **os.environ,
             "PATH": f"{tmp_path}:{os.environ['PATH']}",
             "FOODTINDER_SMOKE_DIR": str(tmp_path),
+            "FOODTINDER_PERMISSION_STATUS": str(permission_status),
         },
         text=True,
         capture_output=True,
         timeout=10,
     )
+    if permission_status == 7:
+        assert result.returncode == 7, result.stderr
+        assert result.stdout == ""
+        return
+
     assert result.returncode == 0, result.stderr
+    repair = (
+        ["Repairing application volume ownership for the new image", "repair volumes"]
+        if permission_status == 42
+        else []
+    )
     assert result.stdout.splitlines() == [
+        *repair,
+        "migrate as app",
         "internal check",
         f"public http://127.0.0.1 {HOST}",
         "monitoring test-sha",
