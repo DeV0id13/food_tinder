@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -483,3 +485,23 @@ def test_change_email_conflict_and_forbidden_fields_dont_modify_account():
         assert client.post(url, payload, format="json", **csrf_header(client)).status_code == 400
     user.refresh_from_db()
     assert user.email == "reader@example.com"
+
+
+def test_profile_patch_locks_row_and_writes_only_requested_columns():
+    user = create_user()
+    UserProfile.objects.create(user=user, weight_kg=Decimal("65.25"))
+    client = csrf_client()
+    client.force_login(user)
+    with CaptureQueriesContext(connection) as queries:
+        response = client.patch(
+            f"{BASE}profile/", {"height_cm": 181}, format="json", **csrf_header(client)
+        )
+
+    assert response.status_code == 200
+    sql = [query["sql"] for query in queries.captured_queries]
+    assert any("accounts_userprofile" in query and "FOR UPDATE" in query for query in sql)
+    writes = [query for query in sql if query.startswith('UPDATE "accounts_userprofile"')]
+    assert len(writes) == 1
+    assert 'SET "height_cm" =' in writes[0]
+    assert '"weight_kg"' not in writes[0]
+    assert UserProfile.objects.get(user=user).weight_kg == Decimal("65.25")

@@ -146,17 +146,18 @@ def logout(request: Request) -> Response:
 @api_view(["GET", "PATCH"])
 def profile(request: Request) -> Response:
     user = authenticated_user(request)
-    current_profile = UserProfile.objects.filter(user=user).first()
     if request.method == "GET":
+        current_profile = UserProfile.objects.filter(user=user).first()
         return Response(ProfileSerializer(current_profile or UserProfile()).data)
 
-    serializer = ProfileSerializer(current_profile, data=request.data, partial=True)
+    serializer = ProfileSerializer(data=request.data, partial=True)
     serializer.is_valid(raise_exception=True)
     with transaction.atomic():
-        current_profile, _ = UserProfile.objects.get_or_create(user=user)
+        current_profile, _ = UserProfile.objects.select_for_update().get_or_create(user=user)
         for field, value in serializer.validated_data.items():
             setattr(current_profile, field, value)
-        current_profile.save()
+        if serializer.validated_data:
+            current_profile.save(update_fields=list(serializer.validated_data))
     return Response(ProfileSerializer(current_profile).data)
 
 

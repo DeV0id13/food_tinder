@@ -5,6 +5,7 @@ import {renderStatus} from '../utils/dom.js';
 import {UNDO_WINDOW_MS} from '../utils/swipe-notice.js';
 import {favoritePage, favoriteSearchCount, renderFavoriteResults} from '../views/favorites-view.js';
 import {catalogSearchCount, renderCatalogResults} from '../views/recipes-view.js';
+import {visibleFeedRecipes} from '../views/feed-view.js';
 
 export class RecipesController {
   constructor(app) {
@@ -56,14 +57,27 @@ export class RecipesController {
     this.swipeTimer?.unref?.();
   }
 
-  async loadFeed(shouldRender = true) {
+  async loadFeed(shouldRender = true, {continueGuest = false} = {}) {
     const request = this.app.beginRequest('feed');
     const current = () => this.app.isCurrentRequest('feed', request);
     this.state.feedStatus = 'loading';
     if (shouldRender) this.app.render();
     try {
-      const feed = await this.app.api.getFeed();
+      let feed = continueGuest && !request.session.authenticated && this.state.feed
+        ? this.state.feed : await this.app.api.getFeed();
       if (!current()) return;
+      if (!request.session.authenticated) {
+        const visited = new Set();
+        while (feed.next && !feed.results.some(({id}) => !this.state.guestHidden.has(id))) {
+          if (visited.has(feed.next)) throw new Error('Pagination returned the same page twice.');
+          visited.add(feed.next);
+          const page = await this.app.api.getFeed(feed.next);
+          if (!current()) return;
+          // Keep the previous page so Undo can restore the last hidden recipe.
+          const recipes = new Map([...feed.results, ...page.results].map((recipe) => [recipe.id, recipe]));
+          feed = {...page, results: [...recipes.values()]};
+        }
+      }
       this.state.feed = feed;
       this.state.feedStatus = 'ready';
     } catch (error) {
@@ -214,6 +228,10 @@ export class RecipesController {
         this.state.lastSwipe = {recipeId, message: 'Скрыто до перезагрузки', deadline: this.app.now() + UNDO_WINDOW_MS};
         this.app.render();
         this.focusUndo();
+        if (this.state.feed?.next && !visibleFeedRecipes(this.state).length) {
+          await this.loadFeed(true, {continueGuest: true});
+          if (this.app.account.isCurrentSession(context) && this.state.lastSwipe?.recipeId === recipeId) this.focusUndo();
+        }
         return;
       }
       return this.app.account.showAuth('Войдите, чтобы оценивать рецепты.');
