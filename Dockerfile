@@ -1,7 +1,9 @@
 FROM python:3.12-alpine3.24 AS base
 
-# Keep Alpine security updates: patched OS packages are covered by Trivy.
-RUN apk upgrade --no-cache
+# Invalidate the OS update layer daily in CI without disabling dependency caching.
+# Manual builds can pass APK_UPGRADE_EPOCH explicitly.
+ARG APK_UPGRADE_EPOCH=manual
+RUN : "$APK_UPGRADE_EPOCH" && apk upgrade --no-cache
 
 # uv is used at build time; the Django application itself is not a wheel.
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /usr/local/bin/uv
