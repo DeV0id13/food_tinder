@@ -63,13 +63,20 @@ accounts. For **temporary local/public-IP troubleshooting only**, use
 `SECURE_SSL_REDIRECT=false`, `SESSION_COOKIE_SECURE=false` and
 `CSRF_COOKIE_SECURE=false`. Do not use that HTTP setup for real accounts.
 
-## One-time volume ownership
+## Volume ownership
 
 Production uses the unprivileged `app` user. The `staticfiles` and
-`recipe_photos` volumes must be writable by `app`. Existing servers that ran
-the earlier pipeline already have these permissions. On a **new deployment**,
-start PostgreSQL and initialize permissions once using the published master
-image (do not run a recursive chown on every release):
+`recipe_photos` volumes must be writable by `app`. Alpine base image updates
+can change the numeric UID/GID even when the account name is unchanged.
+The deploy job probes access as the new image's app user. Only if that probe
+reports a permission failure (exit 42), a disposable root container repairs
+ownership on those two volumes and owner access on the volume directories.
+All other failures abort without repair. Migrations, collectstatic and the
+running service remain unprivileged; PostgreSQL and its volume are not modified
+by the repair. No recursive chown is run on a healthy release.
+
+For manual setup or troubleshooting outside CI, use the matching published master
+image:
 
 ```sh
 cd /opt/foodtinder
@@ -77,9 +84,9 @@ sudo env IMAGE_TAG=<published-master-sha> docker compose -f compose.prod.yaml --
 sudo env IMAGE_TAG=<published-master-sha> docker compose -f compose.prod.yaml --env-file .env.prod run --rm -T --user root web sh -c 'chown -R app:app /app/staticfiles /app/media/recipes'
 ```
 
-The deploy job checks write access before migrations/collectstatic and fails
-with a clear error if ownership has not been initialized. No production data
-or volumes are deleted by the workflow.
+The deploy job rechecks write and traversal access before migrations and
+collectstatic, and fails with a clear error if repair did not help. No production
+data or volumes are deleted by the workflow.
 
 ## Deploy
 

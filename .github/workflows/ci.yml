@@ -428,18 +428,37 @@ jobs:
           # Do not pull/recreate PostgreSQL during routine app releases.
           compose pull web proxy
           compose up -d --wait postgres
-          # Production volume ownership is initialized once (docs/deployment.md).
-          # Use one ephemeral web container for migration and static collection.
+          # Alpine image updates can change the numeric UID/GID of app.
+          # Probe as the new unprivileged user; repair only on an explicit access failure.
+          if compose run --rm --interactive=false -T --no-deps web sh -ec '
+            for path in /app/staticfiles /app/media/recipes; do
+              if [ ! -w "$path" ] || [ ! -x "$path" ]; then
+                echo "Volume $path is not accessible by app; ownership repair needed" >&2
+                exit 42
+              fi
+            done
+          ' </dev/null; then
+            :
+          else
+            status=$?
+            test "$status" -eq 42 || exit "$status"
+            echo "Repairing application volume ownership for the new image"
+            compose run --rm --interactive=false -T --no-deps --user root web sh -ec '
+              chown -R -h app:app /app/staticfiles /app/media/recipes
+              chmod u+rwx /app/staticfiles /app/media/recipes
+            ' </dev/null
+          fi
+          # Never run Django migrations or the application as root.
           compose run --rm --interactive=false -T --no-deps web sh -ec '
             for path in /app/staticfiles /app/media/recipes; do
-              if [ ! -w "$path" ]; then
+              if [ ! -w "$path" ] || [ ! -x "$path" ]; then
                 echo "Volume $path is not writable by app; see docs/deployment.md" >&2
                 exit 1
               fi
             done
             python manage.py migrate --noinput
             python manage.py collectstatic --noinput
-          '
+          ' </dev/null
           compose up -d --remove-orphans web proxy
           compose ps
           # Fail if an expected service did not remain running.
