@@ -7,7 +7,8 @@ export function picture(recipe, className, lazy = false, alt = recipe.title) {
 }
 
 function favoriteButton(recipe, isFavorite, busy) {
-  return `<button type="button" class="favorite-button" data-action="toggle-favorite" data-recipe-id="${recipe.id}" aria-pressed="${isFavorite}" aria-label="${isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'}" ${busy ? 'disabled' : ''}>
+  const label = isFavorite ? 'Убрать из избранного' : 'Добавить в избранное';
+  return `<button type="button" class="favorite-button" data-action="toggle-favorite" data-recipe-id="${recipe.id}" aria-pressed="${isFavorite}" aria-label="${label}" title="${label}" ${busy ? 'disabled' : ''}>
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 4h12v16l-6-4-6 4z"/></svg>
   </button>`;
 }
@@ -58,7 +59,7 @@ export function renderRecipeTile(recipe, {isFavorite = false, busy = false} = {}
   </article>`;
 }
 
-export function renderRecipeDetail(recipe) {
+export function renderRecipeDetail(recipe, {isFavorite = false, busy = false} = {}) {
   const ingredients = recipe.ingredients?.length
     ? recipe.ingredients.map((item) => `<li><span>${escapeHtml(item.name)}</span><b>${escapeHtml(formatIngredientQuantity(item.quantity))} ${escapeHtml(formatUnit(item.unit))}</b></li>`).join('')
     : '<li class="muted">Состав не указан</li>';
@@ -68,10 +69,15 @@ export function renderRecipeDetail(recipe) {
   return `<div class="dialog-content">
     <button type="button" class="dialog-close" data-action="close-dialog" aria-label="Закрыть">×</button>
     <div class="detail-intro">
-      <h2 id="dialog-title">${renderUnbrokenTitle(recipe.title)}</h2>
+      <div class="detail-title">
+        <h2 id="dialog-title">${renderUnbrokenTitle(recipe.title)}</h2>
+        ${favoriteButton(recipe, isFavorite, busy)}
+        <p data-detail-feedback class="detail-feedback" role="status"></p>
+      </div>
       <div class="dialog-header">
         <p class="recipe-meals">${escapeHtml(formatMealTypes(recipe.meal_types))}</p>
         ${recipeFacts(recipe, true)}
+        ${metrics(recipe)}
         ${recipe.description ? `<p class="dialog-description">${escapeHtml(recipe.description)}</p>` : ''}
       </div>
       ${picture(recipe, 'detail-photo')}

@@ -252,7 +252,7 @@ export class RecipesController {
         }
         return;
       }
-      return this.app.account.showAuth('Войдите, чтобы оценивать рецепты.');
+      return this.app.account.showAuth('Войдите, чтобы сохранить выбранный рецепт.', {action: 'like', recipeId});
     }
     let succeeded = false;
     await this.app.runMutation(`recipe-${recipeId}`, async () => {
@@ -266,7 +266,10 @@ export class RecipesController {
       if (!this.app.account.isCurrentSession(context)) return;
       this.state.lastSwipe = result?.undo_token ? {recipeId, token: result.undo_token, message, deadline} : null;
       if (this.state.feed) {
-        this.state.feed = {...this.state.feed, results: this.state.feed.results.filter(({id}) => id !== recipeId)};
+        const previous = this.state.feed;
+        const results = previous.results.filter(({id}) => id !== recipeId);
+        this.state.feed = {...previous, results,
+          count: Math.max(results.length, (previous.count ?? previous.results.length) - 1)};
       }
       succeeded = true;
       if (!this.state.lastSwipe) this.app.toast(message);
@@ -331,10 +334,31 @@ export class RecipesController {
     return Boolean(recipe);
   }
 
-  async toggleFavorite(recipeId) {
-    if (!this.state.session.authenticated) return this.app.account.showAuth('Войдите, чтобы сохранять рецепты.');
-    const inFilteredCatalog = this.state.view === 'recipes' && this.state.catalogFavoritesOnly;
-    const shouldFavorite = !inFilteredCatalog && !this.state.favoriteIds.has(recipeId);
+  isFavoriteRecipe(recipeId) {
+    return this.state.favoriteIds.has(recipeId) || (this.state.view === 'recipes'
+      && this.state.catalogFavoritesOnly && this.state.catalog?.results.some(({id}) => id === recipeId));
+  }
+
+  syncDetailFavorite() {
+    const button = this.dialog.open && this.dialog.querySelector?.('.detail-intro [data-action="toggle-favorite"]');
+    if (!button?.dataset?.recipeId) return;
+    const selected = Boolean(this.isFavoriteRecipe(Number(button.dataset.recipeId)));
+    const label = selected ? 'Убрать из избранного' : 'Добавить в избранное';
+    button.setAttribute('aria-pressed', String(selected));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.disabled = Boolean(this.state.busy || (this.state.session.authenticated
+      && this.state.favoritesStatus === 'loading'));
+  }
+
+  async toggleFavorite(recipeId, {desired} = {}) {
+    if (this.state.busy) return;
+    if (!this.state.session.authenticated) {
+      return this.app.account.showAuth('Войдите, чтобы сохранить выбранный рецепт.', {action: 'favorite', recipeId});
+    }
+    const selected = Boolean(this.isFavoriteRecipe(recipeId));
+    const shouldFavorite = desired ?? !selected;
+    if (desired !== undefined && selected === desired) return;
     const context = this.app.account.sessionContext();
     const view = this.state.view;
     let succeeded = false;
@@ -355,8 +379,14 @@ export class RecipesController {
         this.app.toast(shouldFavorite ? 'Добавлено в избранное' : 'Удалено из избранного');
       }
     });
-    if (succeeded && this.app.account.isCurrentSession(context) && this.state.view === view) {
-      this.app.motion.favorite(recipeId, shouldFavorite);
+    if (this.app.account.isCurrentSession(context) && this.state.view === view) {
+      if (succeeded) this.app.motion.favorite(recipeId, shouldFavorite);
+      const button = this.dialog.open && this.dialog.querySelector?.('.detail-intro [data-action="toggle-favorite"]');
+      const feedback = button?.dataset?.recipeId === String(recipeId)
+        && this.dialog.querySelector?.('[data-detail-feedback]');
+      if (feedback) feedback.textContent = succeeded
+        ? (shouldFavorite ? 'Добавлено в избранное' : 'Удалено из избранного')
+        : 'Не удалось сохранить изменение. Попробуйте ещё раз.';
     }
   }
 
@@ -364,12 +394,16 @@ export class RecipesController {
     this.app.plans.slotPicker = null;
     const request = this.app.beginRequest('recipe-detail');
     const current = () => this.dialog.open
-      && this.app.requestVersions.get('recipe-detail') === request.version;
+      && this.app.isCurrentRequest('recipe-detail', request);
     this.dialog.innerHTML = renderStatus({kind: 'loading', title: 'Загружаем рецепт'});
     if (!this.dialog.open) this.dialog.showModal();
     try {
       const recipe = await this.app.api.getRecipe(recipeId);
-      if (current()) this.dialog.innerHTML = renderRecipeDetail(recipe);
+      if (current()) {
+        this.dialog.innerHTML = renderRecipeDetail(recipe, {isFavorite: Boolean(this.isFavoriteRecipe(recipeId)),
+          busy: Boolean(this.state.busy)});
+        this.syncDetailFavorite();
+      }
     } catch (error) {
       if (!current()) return;
       await this.app.handleError(error, () => current() && this.app.account.isCurrentSession(request.session));

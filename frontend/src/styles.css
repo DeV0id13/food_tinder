@@ -476,12 +476,11 @@ main:focus { outline: none; }
   text-align: start;
 }
 
-/* Keep actual compound words intact; shrink titles relative to their own column.
-   Only pathological unspaced strings need local horizontal scrolling. */
+/* Keep compound words intact and fit text to the actual column without local scrollbars. */
 .recipe-title-text {
   display: block;
   max-inline-size: 100%;
-  font-size: min(1em, max(0.875rem, var(--recipe-title-fit)));
+  font-size: min(1em, var(--recipe-title-fit));
   line-height: 1.15;
   letter-spacing: -0.04em;
   word-break: normal;
@@ -489,7 +488,7 @@ main:focus { outline: none; }
   hyphens: none;
   white-space: normal;
   text-wrap: balance;
-  overflow-x: auto;
+  overflow: visible;
 }
 
 .recipe-title-word { display: inline-block; white-space: nowrap; }
@@ -511,16 +510,11 @@ main:focus { outline: none; }
 
 .status-card p { max-width: 48ch; color: var(--muted); }
 
-.spinner {
-  width: 1rem;
-  height: 1rem;
-  border: 2px solid var(--line);
-  border-top-color: var(--ink);
-  border-radius: 50%;
-  animation: spin 650ms linear infinite;
-}
-
-@keyframes spin { to { transform: rotate(1turn); } }
+.status-skeleton { display: grid; width: min(100%, 24rem); gap: 0.65rem; }
+.status-skeleton span { height: 0.75rem; background: var(--paper-deep); }
+.status-skeleton span:nth-child(2) { width: 80%; }
+.status-skeleton span:nth-child(3) { width: 55%; }
+.feed-remaining { margin-bottom: 1rem; color: var(--muted); font-size: 0.875rem; }
 
 .error-banner {
   display: flex;
@@ -611,6 +605,15 @@ fieldset { margin: 0; border: 0; padding: 0; }
 legend { margin-bottom: 0.5rem; padding: 0; }
 
 .form-help { color: var(--muted); font-size: 0.875rem; }
+.password-control { display: grid; gap: 0.5rem; min-width: 0; }
+.password-field { display: flex; min-width: 0; border: 1px solid var(--control-line); }
+.password-field input { border: 0; flex: 1; }
+.password-toggle { border: 0; padding: 0.5rem 0.75rem; background: transparent;
+  color: var(--muted); font-size: 0.875rem; font-weight: 600; }
+.password-toggle:hover { color: var(--ink); }
+.detail-title .favorite-button { margin-top: 0.2rem; }
+.detail-feedback { grid-column: 1 / -1; color: var(--muted); font-size: 0.875rem; }
+.detail-feedback:empty { display: none; }
 
 .inline-notice { margin-bottom: 1rem; padding-inline-start: 0.75rem; border-inline-start: 2px solid var(--accent); }
 
@@ -636,6 +639,11 @@ legend { margin-bottom: 0.5rem; padding: 0; }
 .plan-day + .plan-day { margin-top: 2.5rem; }
 .plan-day-title { margin-bottom: 1rem; }
 .plan-day-title h3::first-letter { text-transform: uppercase; }
+.plan-day.is-today { border-top-color: var(--accent); }
+.day-today { color: var(--accent); font-size: 0.875rem; font-weight: 600; }
+.meal-partial { display: block; color: var(--muted); font-size: 0.75rem; }
+.library-empty { display: grid; gap: 0.75rem; min-width: 0; width: 100%; padding: 0.35rem; }
+.library-empty .button { justify-self: start; max-width: 100%; }
 
 .slot-card {
   display: grid;
@@ -669,7 +677,10 @@ legend { margin-bottom: 0.5rem; padding: 0; }
 
 .shopping-layout { grid-template-columns: minmax(0, 2fr) minmax(14rem, 0.85fr); }
 .shopping-card-header { padding-bottom: 1rem; }
-.shopping-progress { margin-top: 0.35rem; color: var(--muted); }
+.shopping-progress { margin-top: 0.35rem; color: var(--muted); display: grid; gap: 0.35rem; }
+.shopping-progress progress { display: block; width: min(100%, 20rem); height: 0.5rem; accent-color: var(--accent); }
+.shopping-hide { display: flex; align-items: center; gap: 0.5rem; width: fit-content; margin-bottom: 1.25rem; font-weight: 400; }
+.shopping-hide input { width: 1rem; height: 1rem; margin: 0; }
 .shopping-group { margin-bottom: 1.25rem; }
 .shopping-group h3 { margin-bottom: 0.55rem; font-size: 1.45rem; }
 .shopping-items, .ingredient-list, .steps-list { margin: 0; padding: 0; list-style: none; }
@@ -791,7 +802,15 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
   margin-bottom: 2.5rem;
 }
 
-.detail-intro > h2 {
+.detail-title {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: start;
+}
+.detail-title h2 {
+  container-type: inline-size;
   grid-column: 1 / -1;
   min-width: 0;
   font-size: clamp(1.75rem, 4.2vw, 3.75rem);
@@ -880,6 +899,7 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
 
   .detail-intro, .detail-columns { grid-template-columns: minmax(0, 1fr); }
   .detail-photo { grid-row: 2; }
+  .detail-title { gap: 0.75rem; }
 }
 
 @media (max-width: 30rem) {
@@ -991,7 +1011,7 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
   border-block: 1px solid var(--line);
   background: var(--paper);
 }
-.editor-toolbar .plan-editor-actions > * { width: auto; min-height: 2.75rem; }
+.editor-toolbar .plan-editor-actions > * { width: auto; max-width: 100%; min-height: 2.75rem; }
 .editor-transfer-status { display: flex; align-items: center; gap: 0.3rem 0.8rem; flex-wrap: wrap; flex-basis: 100%; }
 .editor-transfer-status:has(> p:empty):not(:has(> button:not([hidden]))) { position: absolute; }
 .editor-transfer-status p { font-size: 0.875rem; }
@@ -1087,7 +1107,7 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
   }
   .plan-library { position: sticky; top: 8rem; }
   .plan-library-results { flex-direction: column; max-height: min(52dvh, 31rem); }
-  .plan-library-card { flex-basis: auto; }
+  .plan-library-card { flex: 0 0 auto; }
 }
 
 @media (max-width: 48rem) {
@@ -1166,7 +1186,8 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
 .slot-recipe > div,
 .plan-library-card > div { min-width: 0; }
 .slot-recipe > div:nth-child(2),
-.plan-library-card > div:nth-child(2) { container-type: inline-size; }
+.plan-library-card > div:nth-child(2) { container-type: inline-size; min-width: 0; }
+.slot-recipe strong, .plan-library-card strong { display: block; min-width: 0; }
 
 @container (max-width: 42rem) {
   .plan-workspace .slot-card { grid-template-columns: minmax(0, 1fr); }

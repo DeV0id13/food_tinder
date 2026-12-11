@@ -4,6 +4,7 @@ import {buildPlanDays, dailyMeals, planProgress, planRange, planTitle} from '../
 import {escapeAttr, escapeHtml, renderStatus, renderUnbrokenTitle} from '../utils/dom.js';
 import {renderPlanLibrary, transferHandle} from './plan-library.js';
 import {renderPlansError} from '../components/plans-error.js';
+import {counted, isoToday} from '../utils/format.js';
 
 const DAY_FORMAT = new Intl.DateTimeFormat('ru-RU', {weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC'});
 const DURATION_LABELS = {1: '1 день', 3: '3 дня', 7: '7 дней'};
@@ -43,7 +44,7 @@ function savedPlans(state) {
   const {plans} = state;
   const disabled = state.busy ? 'disabled' : '';
   return `<header class="page-heading plans-heading">
-    <div><h1>Мои рационы</h1><p class="muted">Сохранено рационов · ${plans.length}</p></div>
+    <div><h1>Мои рационы</h1><p class="muted">Сохранено: ${counted(plans.length, 'рацион', 'рациона', 'рационов')}</p></div>
     ${plans.length ? `<button class="button button-primary" data-action="new-plan" ${disabled}>Создать рацион</button>` : ''}
   </header>
     ${plans.length ? `<div class="saved-plan-grid">${plans.map((plan) => `<article class="saved-plan">
@@ -69,10 +70,20 @@ export function draftStatus(state) {
       : state.planDraft.plan.id ? 'Сохранено' : 'Новый черновик';
 }
 
+function allDayMealChoice(plan, {id, label}) {
+  const days = dailyMeals(plan);
+  const selected = days.filter((day) => day.includes(id)).length;
+  const mixed = selected > 0 && selected < days.length;
+  return `<label><input type="checkbox" name="enabled_meals" data-change="plan-meal" value="${id}"
+    ${selected === days.length ? 'checked' : ''} ${mixed ? 'data-mixed aria-checked="mixed"' : ''} />
+    <span>${label}${mixed ? '<small class="meal-partial">Часть дней</small>' : ''}</span></label>`;
+}
+
 function planEditor(state, library) {
   const {plan, duplicate, omitted, dirty} = state.planDraft;
   const disabled = state.busy ? 'disabled' : '';
   const dates = buildPlanDays(plan);
+  const today = isoToday();
   return `<header class="page-heading editor-heading">
       <button class="text-button" data-action="plan-list" ${disabled}>← Мои рационы</button>
       <h1 tabindex="-1" id="plan-editor-title">${plan.id ? 'Редактировать рацион' : duplicate ? 'Копия рациона' : 'Новый рацион'}</h1>
@@ -83,6 +94,7 @@ function planEditor(state, library) {
       <p class="draft-status" data-draft-status tabindex="-1" role="status">${draftStatus(state)}</p>
       <div class="plan-editor-actions">
         <button class="button button-primary" type="submit" form="plan-editor" ${disabled}>Сохранить рацион</button>
+        <button class="button button-secondary" type="submit" form="plan-editor" data-save-shopping ${disabled}>${plan.id && !dirty ? 'Перейти к покупкам' : 'Сохранить и перейти к покупкам'}</button>
         <button class="text-button" type="button" data-action="discard-draft" ${disabled}
           ${plan.id && !dirty ? 'hidden' : ''}>Отменить изменения</button>
       </div>
@@ -110,7 +122,7 @@ function planEditor(state, library) {
             <fieldset><legend>Приёмы пищи для всех дней</legend>
               <p class="muted">Общая настройка включает или выключает приём пищи сразу во всех днях. Отдельные дни настройте в меню.</p>
               <div class="choice-row meals-choice">
-              ${MEALS.map(({id, label}) => `<label><input type="checkbox" name="enabled_meals" data-change="plan-meal" value="${id}" ${dailyMeals(plan).every((day) => day.includes(id)) ? 'checked' : ''} />${label}${plan.enabled_meals.includes(id) && !dailyMeals(plan).every((day) => day.includes(id)) ? ' (часть дней)' : ''}</label>`).join('')}
+              ${MEALS.map((meal) => allDayMealChoice(plan, meal)).join('')}
             </div></fieldset>
           </fieldset>
           <section class="plan-auto-fill" aria-labelledby="auto-fill-title">
@@ -127,7 +139,6 @@ function planEditor(state, library) {
             <p class="muted" role="status" aria-live="polite">${escapeHtml(state.planDraft.generationNotice || 'Все изменения останутся черновиком до нажатия «Сохранить рацион».')}</p>
           </section>
           ${omitted ? `<p class="inline-notice">Пропущено блюд · ${omitted}. Для копии доступны опубликованные рецепты из избранного, подходящие для этого приёма пищи.</p>` : ''}
-          ${plan.id ? `<button class="button button-secondary" type="button" data-action="plan-shopping" data-plan-id="${plan.id}" ${disabled}>Список покупок</button>` : ''}
         </form>
       </div>
       ${renderPlanLibrary(state, library)}
@@ -136,8 +147,11 @@ function planEditor(state, library) {
           <h2 id="plan-menu-title">Меню</h2>
           ${progress(plan)}
         </header>
-        ${dates.map((day) => `<section class="plan-day">
-          <header class="plan-day-title"><h3 id="plan-day-${day.dayIndex}">${escapeHtml(DAY_FORMAT.format(day.date))}</h3></header>
+        ${dates.map((day) => {
+          const isToday = day.date.toISOString().slice(0, 10) === today;
+          return `<section class="plan-day${isToday ? ' is-today' : ''}">
+          <header class="plan-day-title"><h3 id="plan-day-${day.dayIndex}">${escapeHtml(DAY_FORMAT.format(day.date))}</h3>
+            ${isToday ? '<span class="day-today" aria-current="date">Сегодня</span>' : ''}</header>
           <fieldset class="plan-day-meals" ${disabled}>
             <legend>Приёмы пищи · ${day.meals.length} из 4</legend>
             <div class="choice-row meals-choice">
@@ -146,7 +160,8 @@ function planEditor(state, library) {
             </div>
           </fieldset>
           ${day.meals.length ? `<div class="slots-grid">${day.meals.map((meal) => slotCard(state, day.dayIndex, meal)).join('')}</div>` : '<p class="muted plan-day-empty">На этот день приёмы пищи не запланированы.</p>'}
-        </section>`).join('')}
+        </section>`;
+        }).join('')}
       </section>
     </div>`;
 }

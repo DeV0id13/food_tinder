@@ -1,5 +1,6 @@
 import {renderFeatureRecipe, renderRecipeTile} from '../components/recipe-card.js';
 import {renderStatus} from '../utils/dom.js';
+import {counted} from '../utils/format.js';
 
 export function visibleFeedRecipes(state) {
   return (state.feed?.results || []).filter(({id}) => !state.guestHidden.has(id));
@@ -24,7 +25,10 @@ export function renderFeedView(state) {
     });
   }
   const [recipe, ...upNext] = recipes;
+  const total = state.feed.count ?? state.feed.results.length;
+  const remaining = Math.max(recipes.length, total - (state.session.authenticated ? 0 : state.guestHidden.size));
   return `<div class="feed-layout">
+      <p class="feed-remaining" role="status">В ленте: ${counted(remaining, 'рецепт', 'рецепта', 'рецептов')}</p>
       ${renderFeatureRecipe(recipe, {
         isFavorite: state.favoriteIds.has(recipe.id),
         busy: Boolean(state.busy),

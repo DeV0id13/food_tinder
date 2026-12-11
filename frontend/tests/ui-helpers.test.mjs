@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compatibleFavorites, buildPlanDays, slotFor, duplicatePlanDraft, planDraftPayload, planContentKey, planProgress} from '../src/utils/plans.js';
-import {validationMessages} from '../src/api/errors.js';
+import {apiErrorMessage, validationMessages} from '../src/api/errors.js';
 import {renderFeedView, visibleFeedRecipes} from '../src/views/feed-view.js';
 import {renderRecipeDetail} from '../src/components/recipe-card.js';
 import {formatIngredientQuantity, formatQuantity, formatShoppingQuantity} from '../src/utils/format.js';
@@ -171,14 +171,20 @@ test('shopping checklist groups known ingredients, uses a fallback and labels pu
   assert.match(html, /Прочее/);
   assert.match(html, /aria-label="Куплено: Рис" checked/);
   assert.match(html, /data-action="clear-purchases"\s+data-plan-id="3"/);
+  assert.match(html, /<progress[^>]+value="1" max="2"/);
+  state.hidePurchased = true;
+  const filtered = renderShell(state);
+  assert.doesNotMatch(filtered, /Куплено: Рис/);
+  assert.match(filtered, /Куплено 1 из 2/);
 });
 
 test('shopping categories match ingredient words, including yogurt and cucumbers', () => {
-  const groups = groupShoppingItems(['Греческий йогурт', 'Огурец', 'Молотая корица'].map((name) => ({name})));
+  const groups = groupShoppingItems(['Греческий йогурт', 'Огурец', 'Молотая корица', 'Сладкий перец', 'Филе судака', 'Томатный соус'].map((name) => ({name})));
   assert.deepEqual(groups.map(([label, items]) => [label, items.map(({name}) => name)]), [
-    ['Овощи и фрукты', ['Огурец']],
+    ['Овощи и фрукты', ['Огурец', 'Сладкий перец']],
+    ['Мясо и рыба', ['Филе судака']],
     ['Молочные продукты и яйца', ['Греческий йогурт']],
-    ['Бакалея', ['Молотая корица']],
+    ['Бакалея', ['Молотая корица', 'Томатный соус']],
   ]);
 });
 
@@ -343,4 +349,15 @@ test('recipe details keep compound words intact without adding discretionary hyp
   assert.match(html, /<span class="recipe-title-word">картофельно-огуречным<\/span>/);
   assert.match(html, /&lt;тест&gt;/);
   assert.doesNotMatch(html, /&shy;|\u00ad/);
+});
+
+test('account errors are localized and recipe detail exposes bookmark and nutrition', () => {
+  assert.equal(apiErrorMessage(new ApiError({type: 'validation',
+    details: {non_field_errors: ['Invalid credentials.']}})), 'Неверный email или пароль.');
+  assert.match(apiErrorMessage(new ApiError({type: 'validation', details: {email: ['This email is already registered.']}})), /уже зарегистрирован/);
+  const html = renderRecipeDetail({id: 42, title: 'Омлет', kcal_per_serving: 200,
+    estimated_price_rub_per_serving: 100}, {isFavorite: true});
+  assert.match(html, /data-action="toggle-favorite" data-recipe-id="42" aria-pressed="true"/);
+  assert.match(html, /aria-label="На одну порцию"/);
+  assert.match(html, /100&nbsp;₽/);
 });

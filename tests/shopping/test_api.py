@@ -455,6 +455,8 @@ class TestExport:
         ]
 
     def test_txt_export(self, client, plan):
+        item = checklist_items(client, plan)[0]
+        assert mark_purchased(client, plan, item).status_code == 204
         response = client.get(EXPORT, {"plan_id": plan.id, "file_type": "txt"})
 
         assert response.status_code == 200
@@ -463,7 +465,7 @@ class TestExport:
             response["Content-Disposition"] == f'attachment; filename="shopping-list-{plan.id}.txt"'
         )
         assert response.content.decode("utf-8") == (
-            "[ ] Рис — 400 g\n[ ] Курица — 450 g\n[ ] Молоко — 200 ml\n"
+            "[x] Рис — 400 g\n[ ] Курица — 450 g\n[ ] Молоко — 200 ml\n"
         )
 
     @pytest.mark.parametrize(
@@ -703,6 +705,8 @@ def test_all_purchases_sync_and_detect_changed_contributions(client, owner, cont
     assert not item["purchased"]
     assert set_all(item, True).status_code == 204
     assert all_item()["purchased"]
+    export = client.get(EXPORT, {"plan_id": "all", "file_type": "txt"})
+    assert export.content.decode("utf-8").startswith("[x] ")
     assert all(checklist_items(client, plan)[0]["purchased"] for plan in (first, second))
     assert set_all(item, False).status_code == 204
     assert not any(checklist_items(client, plan)[0]["purchased"] for plan in (first, second))

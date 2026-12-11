@@ -8,6 +8,7 @@ export class AccountController {
     this.dialog = app.dialog;
     this.state = app.state;
     this.sessionGeneration = 0;
+    this.pendingRecipeAction = null;
   }
 
   sessionContext() {
@@ -29,7 +30,9 @@ export class AccountController {
     if (reset || session.id !== this.state.session.id
       || session.authenticated !== this.state.session.authenticated) {
       this.sessionGeneration += 1;
+      this.pendingRecipeAction = null;
       this.app.motion.reset();
+      this.app.shopping.resetPending();
       this.app.plans.transfer.cancel();
       this.app.plans.clearTransferUndo();
       this.app.navigation.historyReplay = null;
@@ -108,7 +111,9 @@ export class AccountController {
     });
   }
 
-  showAuth(message) {
+  showAuth(message, recipeAction = null) {
+    this.pendingRecipeAction = !this.state.session.authenticated && recipeAction
+      ? {...recipeAction, view: this.state.view} : null;
     this.state.authTab = 'login';
     this.state.authNotice = message || 'Войдите, чтобы сохранить это действие.';
     const {view, activePlanId, shoppingPlanId} = this.state;
@@ -121,11 +126,20 @@ export class AccountController {
   }
 
   async login(payload) {
+    if (this.state.busy) return;
+    this.state.registeredEmail = String(payload.email ?? this.state.registeredEmail);
+    const intent = this.state.view === 'auth' ? this.pendingRecipeAction : null;
+    let resume = null;
     await this.app.runMutation('auth', async () => {
-      const next = this.app.navigation.authReturnView || 'feed';
+      const session = await this.app.api.login(payload);
+      const accepted = intent && this.pendingRecipeAction === intent && this.state.view === 'auth'
+        ? intent : null;
+      const next = this.app.navigation.authReturnView || accepted?.view || 'feed';
       const planId = this.app.navigation.authReturnPlanId;
-      this.setSession(await this.app.api.login(payload), true);
+      this.setSession(session, true);
+      this.state.registeredEmail = '';
       this.state.authNotice = null;
+      const context = this.sessionContext();
       if (this.state.view === 'auth') {
         await this.app.navigation.navigate(next, {
           replace: true,
@@ -133,11 +147,18 @@ export class AccountController {
           ...(planId && next === 'shopping' ? {shoppingPlanId: planId} : {}),
         });
       } else await this.app.loadView(this.state.view);
+      if (!this.isCurrentSession(context)) return;
       this.app.toast('Вход выполнен');
+      if (accepted && this.state.view === next) resume = {intent: accepted, context};
     });
+    if (!resume || !this.isCurrentSession(resume.context)) return;
+    if (resume.intent.action === 'like') await this.app.recipes.swipe(resume.intent.recipeId, 'like');
+    else await this.app.recipes.toggleFavorite(resume.intent.recipeId, {desired: true});
   }
 
   async register(payload) {
+    if (this.state.busy) return;
+    this.state.registeredEmail = String(payload.email ?? this.state.registeredEmail);
     await this.app.runMutation('auth', async () => {
       const account = await this.app.api.register(payload);
       this.state.registeredEmail = account.email;

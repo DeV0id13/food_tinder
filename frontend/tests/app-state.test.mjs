@@ -550,6 +550,8 @@ test('purchase mutation is bound to the displayed plan and late results cannot a
   Object.assign(app.state, {shoppingPlanId: 1, shoppingStatus: 'ready', shopping: {plan_id: 1, items: [item]}});
   await app.shopping.setPurchased(2, 7, true);
   const mutation = app.shopping.setPurchased(1, 7, true);
+  assert.equal(app.state.shopping.items[0].purchased, true);
+  assert.ok(app.state.shoppingPending.has(7));
   await app.shopping.setPurchased(1, 7, true);
   assert.deepEqual(calls, [[1, 7, {purchased: true, quantity_version: 'v1'}]]);
   app.account.setSession(userB);
@@ -1397,8 +1399,9 @@ test('all shopping scope supports loading and purchase mutations', async () => {
   assert.deepEqual(calls, [
     ['get', 'all'],
     ['set', 'all', 7, {purchased: true, quantity_version: 'v1'}],
-    ['get', 'all'],
   ]);
+  assert.equal(app.state.shopping.items[0].purchased, true);
+  assert.equal(app.state.shoppingPending.size, 0);
 });
 
 
@@ -1578,4 +1581,74 @@ test('interaction motion retargets a running effect after render and respects re
   motion.page('catalog');
   assert.equal(cancelled, 1);
   assert.equal(animated, 1);
+});
+
+test('shopping marks update independently before API replies and a rejected mark rolls back only its row', async () => {
+  const first = deferred();
+  const second = deferred();
+  const app = createApp({setPurchased: (_plan, id) => id === 1 ? first.promise : second.promise});
+  Object.assign(app.state, {shoppingPlanId: 1, shoppingStatus: 'ready',
+    shopping: {plan_id: 1, items: [1, 2].map(ingredient_id => ({ingredient_id, purchased: false, quantity_version: 'v1'}))}});
+  const a = app.shopping.setPurchased(1, 1, true);
+  const b = app.shopping.setPurchased(1, 2, true);
+  assert.deepEqual(app.state.shopping.items.map(item => item.purchased), [true, true]);
+  second.resolve();
+  await b;
+  first.reject(networkError());
+  await a;
+  assert.deepEqual(app.state.shopping.items.map(item => item.purchased), [false, true]);
+  assert.equal(app.state.shoppingPending.size, 0);
+});
+
+test('guest bookmark survives login failure and saves exactly once after successful login', async () => {
+  let failed = true;
+  const writes = [];
+  const app = createApp({
+    login: async () => {
+      if (failed) throw new ApiError({type: 'validation', details: {non_field_errors: ['Invalid credentials.']}});
+      return userA;
+    },
+    setFavorite: async (id, value) => writes.push([id, value]),
+    getFavorites: async () => writes.length ? [{id: 11, title: 'Омлет'}] : [],
+  });
+  app.account.setSession(guest);
+  app.state.initialLoading = false;
+  await app.recipes.toggleFavorite(11);
+  assert.equal(app.state.view, 'auth');
+  await app.account.login({email: 'guest@example.com', password: 'wrong'});
+  assert.equal(app.state.registeredEmail, 'guest@example.com');
+  assert.match(app.root.innerHTML, /Неверный email или пароль/);
+  assert.equal(writes.length, 0);
+  failed = false;
+  await app.account.login({email: 'guest@example.com', password: 'Valid_pass123'});
+  assert.deepEqual(writes, [[11, true]]);
+  assert.equal(app.state.view, 'feed');
+  assert.ok(app.state.favoriteIds.has(11));
+});
+
+test('save and open shopping navigates only after successful creation and skips a redundant clean save', async () => {
+  const browser = createBrowser('/plans?draft=new');
+  let saves = 0;
+  let saved;
+  const app = createApp({
+    getSession: async () => userA,
+    createPlan: async (payload) => {
+      saves++;
+      saved = {...savedPlan(3), ...payload, id: 3};
+      return saved;
+    },
+    getPlans: async () => saved ? [saved] : [],
+    getPlan: async () => saved,
+    getShoppingList: async (id) => ({plan_id: id, items: []}),
+    updatePlan: () => assert.fail('Clean saved plan should not be written again'),
+  }, browser);
+  await app.start();
+  assert.match(app.root.innerHTML, /Сохранить и перейти к покупкам/);
+  await app.plans.saveAndOpenShopping();
+  assert.equal(app.state.shoppingPlanId, 3);
+  assert.equal(app.state.view, 'shopping');
+  await app.plans.openPlanEditor('edit', 3);
+  await app.plans.saveAndOpenShopping();
+  assert.equal(saves, 1);
+  assert.equal(app.state.view, 'shopping');
 });

@@ -53,6 +53,7 @@ export class FoodTinderApp {
     if (this.state.lastSwipe && this.state.lastSwipe !== this.renderedSwipe) this.motion.notice();
     this.renderedSwipe = this.state.lastSwipe;
     this.recipes.updateSwipeNotice();
+    this.recipes.syncDetailFavorite();
   }
 
   beginRequest(key) {
@@ -184,9 +185,22 @@ export class FoodTinderApp {
       return this.render();
     }
     if (action === 'auth-tab') {
+      const email = this.root.querySelector?.('.auth-form [name="email"]');
+      if (email) this.state.registeredEmail = email.value;
       this.state.authTab = control.dataset.tab;
-      this.state.authNotice = null;
+      if (!this.account.pendingRecipeAction) this.state.authNotice = null;
+      this.state.error = null;
       return this.render();
+    }
+    if (action === 'toggle-password') {
+      const input = control.parentElement?.querySelector('input');
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      control.textContent = show ? 'Скрыть' : 'Показать';
+      control.setAttribute('aria-pressed', String(show));
+      control.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
+      return;
     }
     if (action === 'retry-feed') return this.recipes.loadFeed();
     if (action === 'retry-recipes') return this.recipes.loadCatalog();
@@ -212,7 +226,8 @@ export class FoodTinderApp {
       return this.state.view === 'shopping' ? this.shopping.loadShoppingView() : this.plans.loadPlans();
     }
     if (action === 'retry-active-plan') return this.plans.loadActivePlan();
-    if ((action === 'retry-shopping' || action === 'refresh-shopping') && !this.state.busy) return this.shopping.loadShoppingView();
+    if ((action === 'retry-shopping' || action === 'refresh-shopping') && !this.state.busy
+      && !this.state.shoppingPending.size) return this.shopping.loadShoppingView();
     if (action === 'close-dialog') return this.navigation.dismissDialog();
     if (action === 'accept-confirmation' && this.navigation.confirmation) {
       this.navigation.settleConfirmation(true);
@@ -268,7 +283,9 @@ export class FoodTinderApp {
         email: data.get('email'), current_password: data.get('current_password'),
       });
     }
-    if (form.dataset.form === 'plan-editor') return this.plans.savePlan();
+    if (form.dataset.form === 'plan-editor') {
+      return event.submitter?.hasAttribute('data-save-shopping') ? this.plans.saveAndOpenShopping() : this.plans.savePlan();
+    }
     if (form.dataset.form === 'slot-picker' && this.dialog.contains(form)) {
       return this.plans.savePickedSlot(Number(data.get('servings')));
     }
@@ -340,7 +357,14 @@ export class FoodTinderApp {
       return;
     }
     if (['plan-date', 'plan-duration', 'plan-meal', 'plan-day-meal'].includes(change)) return this.plans.changePlanSettings(event.target);
+    if (change === 'hide-purchased') {
+      this.state.hidePurchased = event.target.checked;
+      this.render();
+      this.root.querySelector?.('[data-change="hide-purchased"]')?.focus({preventScroll: true});
+      return;
+    }
     if (change === 'shopping-plan') {
+      if (this.state.shoppingPending.size) return;
       this.state.error = null;
       this.state.shoppingPlanId = event.target.value === 'all' ? 'all' : Number(event.target.value);
       this.navigation.writeRoute();

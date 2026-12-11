@@ -16,7 +16,7 @@ export function renderUnbrokenTitle(value) {
   const content = parts.map((part) => /[-\u2010-\u2014/]/u.test(part)
     ? `<span class="recipe-title-word">${escapeHtml(part)}</span>`
     : escapeHtml(part)).join('');
-  return `<span class="recipe-title-text" style="--recipe-title-fit: ${100 / longest}cqi">${content}</span>`;
+  return `<span class="recipe-title-text" style="--recipe-title-fit: ${94 / longest}cqi">${content}</span>`;
 }
 
 export function escapeAttr(value) {
@@ -28,8 +28,8 @@ export function renderStatus({kind = 'empty', title, text, action, actionLabel} 
     ? `<button class="button ${kind === 'error' ? 'button-primary' : 'button-secondary'}" data-action="${escapeAttr(action)}">${escapeHtml(actionLabel || 'Повторить')}</button>`
     : '';
   return `<section class="status-card status-${escapeAttr(kind)}" role="${kind === 'error' ? 'alert' : 'status'}">
-    ${kind === 'loading' ? '<span class="spinner" aria-hidden="true"></span>' : ''}
     <h2>${escapeHtml(title)}</h2>
+    ${kind === 'loading' ? '<div class="status-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>' : ''}
     ${text ? `<p>${escapeHtml(text)}</p>` : ''}
     ${button}
   </section>`;

@@ -51,6 +51,7 @@ export class PlansController {
       nextResults.scrollTop = top ?? 0;
     }
     this.updateTransferUndo();
+    for (const input of this.root.querySelectorAll?.('input[data-mixed]') ?? []) input.indeterminate = true;
   }
 
   async loadEditorView() {
@@ -373,6 +374,9 @@ export class PlansController {
     if (status) status.textContent = draftStatus(this.state);
     const discard = this.root.querySelector?.('[data-action="discard-draft"]');
     if (discard) discard.hidden = Boolean(planDraft.plan.id && !planDraft.dirty);
+    const shopping = this.root.querySelector?.('[data-save-shopping]');
+    if (shopping) shopping.textContent = plan.id && !planDraft.dirty
+      ? 'Перейти к покупкам' : 'Сохранить и перейти к покупкам';
   }
 
   persistDraft() {
@@ -470,6 +474,17 @@ export class PlansController {
     this.app.navigation.watchUnsavedChanges();
     if (planDraft.plan.id) await this.loadActivePlan();
     else await this.app.navigation.navigate('plans', {planMode: 'list', replace: true});
+  }
+
+  async saveAndOpenShopping() {
+    const draft = this.state.planDraft;
+    if (this.state.busy || this.dialog.open || this.state.view !== 'plans' || !draft
+      || this.editablePlanId() === null) return;
+    const context = this.app.account.sessionContext();
+    const id = draft.plan.id && !draft.dirty ? draft.plan.id : await this.savePlan({focus: false});
+    if (id && this.app.account.isCurrentSession(context) && this.state.view === 'plans') {
+      await this.app.shopping.openPlanShopping(id);
+    }
   }
 
   async savePlan({focus = true} = {}) {

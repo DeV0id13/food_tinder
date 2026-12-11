@@ -33,8 +33,13 @@ def render_csv(items: list[ShoppingItem]) -> bytes:
     return buffer.getvalue().encode("utf-8-sig")
 
 
-def render_txt(items: list[ShoppingItem]) -> bytes:
+def render_txt(items: list[ShoppingItem], purchased: set[int] | None = None) -> bytes:
     if not items:
         return f"{EMPTY_TXT_MESSAGE}\n".encode()
-    lines = [f"[ ] {item.name} — {format_quantity(item.quantity)} {item.unit}" for item in items]
+    marks = purchased or set()
+    lines = [
+        f"[{'x' if item.ingredient_id in marks else ' '}] "
+        f"{item.name} — {format_quantity(item.quantity)} {item.unit}"
+        for item in items
+    ]
     return ("\n".join(lines) + "\n").encode()
