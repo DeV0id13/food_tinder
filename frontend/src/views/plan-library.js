@@ -1,5 +1,5 @@
 import {picture} from '../components/recipe-card.js';
-import {escapeAttr, escapeHtml} from '../utils/dom.js';
+import {escapeAttr, escapeHtml, renderUnbrokenTitle} from '../utils/dom.js';
 import {filterRecipes} from '../utils/search.js';
 
 export function transferHandle(address, title, label, disabled) {
@@ -17,7 +17,7 @@ export function renderLibraryResults(state, query) {
   if (!recipes.length) return `<p>${query.trim() ? 'По вашему запросу ничего не найдено.' : 'Сохраните любимые блюда в избранное.'}</p>`;
   return recipes.map((recipe) => `<article class="plan-library-card">
     <div class="plan-library-photo">${picture(recipe, 'slot-photo', true, '')}</div>
-    <div><strong>${escapeHtml(recipe.title)}</strong><p class="muted">${escapeHtml(recipe.cooking_time_minutes ?? '—')} мин</p></div>
+    <div><strong>${renderUnbrokenTitle(recipe.title)}</strong><p class="muted">${escapeHtml(recipe.cooking_time_minutes ?? '—')} мин</p></div>
     ${transferHandle(`data-recipe-id="${recipe.id}"`, recipe.title, 'Добавить в рацион', state.busy)}
   </article>`).join('');
 }

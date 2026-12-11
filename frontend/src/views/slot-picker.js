@@ -1,6 +1,6 @@
 import {picture} from '../components/recipe-card.js';
 import {MEAL_LABELS} from '../constants.js';
-import {escapeHtml, renderStatus} from '../utils/dom.js';
+import {escapeHtml, renderStatus, renderUnbrokenTitle} from '../utils/dom.js';
 import {calendarDay} from '../utils/format.js';
 import {filterRecipes} from '../utils/search.js';
 
@@ -23,7 +23,7 @@ export function renderPickerResults(picker, favoritesStatus) {
       ${picker.recipeId === recipe.id ? 'checked' : ''} />
     <span class="picker-card">
       <span class="picker-photo-wrap">${picture(recipe, 'picker-photo', true, '')}</span>
-      <span class="picker-card-body"><strong>${escapeHtml(recipe.title)}</strong>
+      <span class="picker-card-body"><strong>${renderUnbrokenTitle(recipe.title)}</strong>
         <span>${recipe.cooking_time_minutes} мин${picker.slot?.recipe_id === recipe.id ? ' · Сейчас в рационе' : ''}</span>
       </span>
     </span>
