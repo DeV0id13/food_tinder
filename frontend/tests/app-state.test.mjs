@@ -273,11 +273,12 @@ for (const plansAfter of [[savedPlan(2)], []]) {
     const mutation = deferred();
     const stale = deferred();
     const reads = [];
+    let deleted = false;
     const selected = plansAfter[0]?.id ?? null;
     const fresh = {plan_id: selected, items: [{name: 'Свежий список', quantity: '2', unit: 'pcs'}]};
     const app = createApp({
-      deletePlan: () => mutation.promise,
-      getPlans: async () => plansAfter,
+      deletePlan: async () => { await mutation.promise; deleted = true; },
+      getPlans: async () => deleted ? plansAfter : [savedPlan(1), ...plansAfter],
       getShoppingList: (id) => {
         reads.push(id);
         return reads.length === 1 ? stale.promise : Promise.resolve(fresh);
@@ -290,6 +291,7 @@ for (const plansAfter of [[savedPlan(2)], []]) {
     });
     const deleting = app.plans.deletePlan(1);
     const navigating = app.navigation.navigate('shopping');
+    await new Promise(setImmediate);
     assert.deepEqual(reads, [1]);
     mutation.resolve();
     await deleting;
@@ -1453,9 +1455,10 @@ for (const plans of [[savedPlan(2)], []]) {
 
 test('shopping recovers from a plan deleted in another tab without retrying its ID', async () => {
   const reads = [];
+  let planReads = 0;
   const browser = createBrowser('/shopping?plan_id=1');
   const app = createApp({
-    getPlans: async () => [savedPlan(2)],
+    getPlans: async () => ++planReads === 1 ? [savedPlan(1), savedPlan(2)] : [savedPlan(2)],
     getShoppingList: async (id) => {
       reads.push(id);
       if (id === 1) throw new ApiError({type: 'not_found', status: 404});
@@ -1536,4 +1539,20 @@ test('session mismatch clears old private state without replaying the rejected w
   assert.equal(app.state.favorites, null);
   assert.equal(app.state.account.email, userB.email);
   assert.match(app.messages.at(-1), /Сессия изменилась/);
+});
+
+test('shopping refreshes previously cached plan choices on entry and refresh', async () => {
+  let plans = [savedPlan(1)];
+  const reads = [];
+  const app = createApp({
+    getPlans: async () => plans,
+    getShoppingList: async (id) => { reads.push(id); return {plan_id: id, items: []}; },
+  });
+  Object.assign(app.state, {initialLoading: false, view: 'shopping', plans: [], plansStatus: 'ready'});
+  await app.shopping.loadShoppingView();
+  assert.equal(app.state.shoppingPlanId, 1);
+  plans = [savedPlan(2), savedPlan(1)];
+  await app.onClick({target: {closest: () => ({dataset: {action: 'refresh-shopping'}})}});
+  assert.deepEqual(app.state.plans.map(({id}) => id), [2, 1]);
+  assert.deepEqual(reads, [1, 1]);
 });

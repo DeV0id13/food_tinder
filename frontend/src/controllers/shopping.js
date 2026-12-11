@@ -17,11 +17,9 @@ export class ShoppingController {
     const view = 'shopping';
     const request = this.app.beginRequest('shopping-view');
     const current = () => this.app.isCurrentRequest('shopping-view', request) && this.state.view === view;
-    const selected = this.state.shoppingPlanId;
-    if (!this.state.plans || this.state.plansStatus !== 'ready'
-      || (selected && selected !== 'all' && !this.state.plans.some(({id}) => id === selected))) {
-      await this.app.plans.loadPlans(false);
-    }
+    // Another tab may have added or deleted plans since the cached list was loaded.
+    this.invalidateShopping();
+    await this.app.plans.loadPlans();
     if (!current()) return;
     if (this.state.plansStatus === 'ready') {
       this.reconcileSelection();

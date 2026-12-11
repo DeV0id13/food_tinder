@@ -204,7 +204,7 @@ export class FoodTinderApp {
       return this.state.view === 'shopping' ? this.shopping.loadShoppingView() : this.plans.loadPlans();
     }
     if (action === 'retry-active-plan') return this.plans.loadActivePlan();
-    if ((action === 'retry-shopping' || action === 'refresh-shopping') && !this.state.busy) return this.shopping.loadShopping();
+    if ((action === 'retry-shopping' || action === 'refresh-shopping') && !this.state.busy) return this.shopping.loadShoppingView();
     if (action === 'close-dialog') return this.navigation.dismissDialog();
     if (action === 'accept-confirmation' && this.navigation.confirmation) {
       this.navigation.settleConfirmation(true);
