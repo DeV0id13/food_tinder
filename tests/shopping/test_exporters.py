@@ -35,6 +35,7 @@ def test_empty_csv_contains_header_only():
 
 def test_txt_lines():
     assert render_txt(ITEMS).decode("utf-8") == "[ ] Рис — 400 g\n[ ] Молоко — 200 ml\n"
+    assert render_txt(ITEMS, {11}).decode("utf-8") == "[x] Рис — 400 g\n[ ] Молоко — 200 ml\n"
 
 
 def test_empty_txt_has_message():

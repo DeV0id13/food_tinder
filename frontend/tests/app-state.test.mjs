@@ -550,6 +550,8 @@ test('purchase mutation is bound to the displayed plan and late results cannot a
   Object.assign(app.state, {shoppingPlanId: 1, shoppingStatus: 'ready', shopping: {plan_id: 1, items: [item]}});
   await app.shopping.setPurchased(2, 7, true);
   const mutation = app.shopping.setPurchased(1, 7, true);
+  assert.equal(app.state.shopping.items[0].purchased, true);
+  assert.ok(app.state.shoppingPending.has(7));
   await app.shopping.setPurchased(1, 7, true);
   assert.deepEqual(calls, [[1, 7, {purchased: true, quantity_version: 'v1'}]]);
   app.account.setSession(userB);
@@ -1397,8 +1399,9 @@ test('all shopping scope supports loading and purchase mutations', async () => {
   assert.deepEqual(calls, [
     ['get', 'all'],
     ['set', 'all', 7, {purchased: true, quantity_version: 'v1'}],
-    ['get', 'all'],
   ]);
+  assert.equal(app.state.shopping.items[0].purchased, true);
+  assert.equal(app.state.shoppingPending.size, 0);
 });
 
 
@@ -1578,4 +1581,21 @@ test('interaction motion retargets a running effect after render and respects re
   motion.page('catalog');
   assert.equal(cancelled, 1);
   assert.equal(animated, 1);
+});
+
+test('shopping marks update independently before API replies and a rejected mark rolls back only its row', async () => {
+  const first = deferred();
+  const second = deferred();
+  const app = createApp({setPurchased: (_plan, id) => id === 1 ? first.promise : second.promise});
+  Object.assign(app.state, {shoppingPlanId: 1, shoppingStatus: 'ready',
+    shopping: {plan_id: 1, items: [1, 2].map(ingredient_id => ({ingredient_id, purchased: false, quantity_version: 'v1'}))}});
+  const a = app.shopping.setPurchased(1, 1, true);
+  const b = app.shopping.setPurchased(1, 2, true);
+  assert.deepEqual(app.state.shopping.items.map(item => item.purchased), [true, true]);
+  second.resolve();
+  await b;
+  first.reject(networkError());
+  await a;
+  assert.deepEqual(app.state.shopping.items.map(item => item.purchased), [false, true]);
+  assert.equal(app.state.shoppingPending.size, 0);
 });

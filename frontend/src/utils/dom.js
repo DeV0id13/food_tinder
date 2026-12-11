@@ -16,7 +16,7 @@ export function renderUnbrokenTitle(value) {
   const content = parts.map((part) => /[-\u2010-\u2014/]/u.test(part)
     ? `<span class="recipe-title-word">${escapeHtml(part)}</span>`
     : escapeHtml(part)).join('');
-  return `<span class="recipe-title-text" style="--recipe-title-fit: ${100 / longest}cqi">${content}</span>`;
+  return `<span class="recipe-title-text" style="--recipe-title-fit: ${94 / longest}cqi">${content}</span>`;
 }
 
 export function escapeAttr(value) {

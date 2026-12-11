@@ -31,7 +31,6 @@ from .services import (
     all_shopping_data,
     checklist,
     clear_all_purchases,
-    get_shopping_list_for_user,
     set_all_purchased,
     set_purchased,
 )
@@ -184,11 +183,17 @@ def clear_purchases(request: Request, plan_id: ShoppingScope) -> Response:
 def shopping_list_export(request: Request) -> HttpResponse:
     query = ShoppingListExportQuerySerializer(data=request.query_params)
     query.is_valid(raise_exception=True)
-    plan_id, items = get_shopping_list_for_user(
-        user=authenticated_user(request), plan_id=query.validated_data["plan_id"]
-    )
+    plan_id = query.validated_data["plan_id"]
+    with transaction.atomic():
+        user = authenticated_user(request)
+        if plan_id == "all":
+            items, purchased, _ = all_shopping_data(user)
+        else:
+            plan = get_locked_plan_for_user(user=user, plan_id=plan_id)
+            items, purchased = checklist(plan)
     file_type = query.validated_data["file_type"]
-    render, content_type = EXPORTERS[file_type]
-    response = HttpResponse(render(items), content_type=content_type)
+    _, content_type = EXPORTERS[file_type]
+    content = render_txt(items, purchased) if file_type == "txt" else render_csv(items)
+    response = HttpResponse(content, content_type=content_type)
     response["Content-Disposition"] = f'attachment; filename="shopping-list-{plan_id}.{file_type}"'
     return response

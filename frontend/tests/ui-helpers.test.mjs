@@ -171,14 +171,20 @@ test('shopping checklist groups known ingredients, uses a fallback and labels pu
   assert.match(html, /Прочее/);
   assert.match(html, /aria-label="Куплено: Рис" checked/);
   assert.match(html, /data-action="clear-purchases"\s+data-plan-id="3"/);
+  assert.match(html, /<progress[^>]+value="1" max="2"/);
+  state.hidePurchased = true;
+  const filtered = renderShell(state);
+  assert.doesNotMatch(filtered, /Куплено: Рис/);
+  assert.match(filtered, /Куплено 1 из 2/);
 });
 
 test('shopping categories match ingredient words, including yogurt and cucumbers', () => {
-  const groups = groupShoppingItems(['Греческий йогурт', 'Огурец', 'Молотая корица'].map((name) => ({name})));
+  const groups = groupShoppingItems(['Греческий йогурт', 'Огурец', 'Молотая корица', 'Сладкий перец', 'Филе судака', 'Томатный соус'].map((name) => ({name})));
   assert.deepEqual(groups.map(([label, items]) => [label, items.map(({name}) => name)]), [
-    ['Овощи и фрукты', ['Огурец']],
+    ['Овощи и фрукты', ['Огурец', 'Сладкий перец']],
+    ['Мясо и рыба', ['Филе судака']],
     ['Молочные продукты и яйца', ['Греческий йогурт']],
-    ['Бакалея', ['Молотая корица']],
+    ['Бакалея', ['Молотая корица', 'Томатный соус']],
   ]);
 });
 

@@ -212,7 +212,8 @@ export class FoodTinderApp {
       return this.state.view === 'shopping' ? this.shopping.loadShoppingView() : this.plans.loadPlans();
     }
     if (action === 'retry-active-plan') return this.plans.loadActivePlan();
-    if ((action === 'retry-shopping' || action === 'refresh-shopping') && !this.state.busy) return this.shopping.loadShoppingView();
+    if ((action === 'retry-shopping' || action === 'refresh-shopping') && !this.state.busy
+      && !this.state.shoppingPending.size) return this.shopping.loadShoppingView();
     if (action === 'close-dialog') return this.navigation.dismissDialog();
     if (action === 'accept-confirmation' && this.navigation.confirmation) {
       this.navigation.settleConfirmation(true);
@@ -340,7 +341,14 @@ export class FoodTinderApp {
       return;
     }
     if (['plan-date', 'plan-duration', 'plan-meal', 'plan-day-meal'].includes(change)) return this.plans.changePlanSettings(event.target);
+    if (change === 'hide-purchased') {
+      this.state.hidePurchased = event.target.checked;
+      this.render();
+      this.root.querySelector?.('[data-change="hide-purchased"]')?.focus({preventScroll: true});
+      return;
+    }
     if (change === 'shopping-plan') {
+      if (this.state.shoppingPending.size) return;
       this.state.error = null;
       this.state.shoppingPlanId = event.target.value === 'all' ? 'all' : Number(event.target.value);
       this.navigation.writeRoute();

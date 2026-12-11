@@ -6,6 +6,11 @@ export class ShoppingController {
     this.app = app;
     this.root = app.root;
     this.state = app.state;
+    this.pending = new Map();
+  }
+
+  resetPending() {
+    this.pending.clear();
   }
 
   invalidateShopping() {
@@ -49,6 +54,9 @@ export class ShoppingController {
     this.state.shoppingStatus = 'loading';
     if (shouldRender) this.app.render();
     try {
+      // A fresh list must not race with previously submitted optimistic marks.
+      if (this.pending.size) await Promise.all([...this.pending.values()]);
+      if (!current()) return;
       const shopping = await this.app.api.getShoppingList(planId);
       if (!current()) return;
       this.state.shopping = shopping;
@@ -89,16 +97,58 @@ export class ShoppingController {
   }
 
   async setPurchased(planId, ingredientId, purchased) {
-    if (this.state.busy || planId !== this.editableShoppingPlanId()) return;
-    const item = this.state.shopping.items.find((entry) => entry.ingredient_id === ingredientId);
-    if (!item) return;
-    await this.changePurchases(planId, async () => {
+    if (this.state.busy || this.pending.has(ingredientId) || planId !== this.editableShoppingPlanId()) return;
+    const shopping = this.state.shopping;
+    const item = shopping.items.find((entry) => entry.ingredient_id === ingredientId);
+    if (!item || item.purchased === purchased) return;
+    const context = this.app.account.sessionContext();
+    const current = () => this.app.account.isCurrentSession(context);
+    const displayed = () => current() && this.state.shopping === shopping && this.state.shoppingPlanId === planId;
+    const updateMark = (value) => {
+      shopping.items = shopping.items.map((entry) => entry.ingredient_id === ingredientId
+        ? {...entry, purchased: value} : entry);
+    };
+    this.state.shoppingPending.add(ingredientId);
+    updateMark(purchased);
+    this.app.render();
+    this.app.motion.purchase(ingredientId, purchased);
+
+    // Keep distinct ingredients responsive, while preventing out-of-order writes
+    // to the same ingredient. The API still checks the exact quantity version.
+    let finish;
+    const pending = new Promise((resolve) => { finish = resolve; });
+    this.pending.set(ingredientId, pending);
+    let error = null;
+    try {
       await this.app.api.setPurchased(planId, ingredientId, {purchased, quantity_version: item.quantity_version});
-    }, `#purchase-${ingredientId}`);
+    } catch (reason) {
+      error = reason;
+      if (displayed()) updateMark(item.purchased);
+    } finally {
+      if (this.pending.get(ingredientId) === pending) this.pending.delete(ingredientId);
+      if (current()) this.state.shoppingPending.delete(ingredientId);
+      finish();
+    }
+    if (!current()) return;
+    if (error && [404, 409].includes(error.status)) {
+      if (this.state.shoppingPlanId === planId) {
+        await this.loadShopping();
+        if (current() && this.state.shoppingPlanId === planId && this.state.shoppingStatus === 'ready') {
+          this.app.toast('Список покупок изменился. Проверьте количество и повторите отметку.');
+        }
+      }
+    } else if (error) {
+      if (error.type === 'auth') await this.app.handleError(error, current);
+      else if (displayed()) this.app.toast('Не удалось сохранить отметку. Попробуйте ещё раз.');
+    }
+    if (current() && this.state.view === 'shopping') {
+      this.app.render();
+      if (displayed()) this.root.querySelector?.(`#purchase-${ingredientId}`)?.focus({preventScroll: true});
+    }
   }
 
   async clearPurchases(planId) {
-    if (this.state.busy || planId !== this.editableShoppingPlanId()
+    if (this.state.busy || this.pending.size || planId !== this.editableShoppingPlanId()
       || (planId !== 'all' && !this.state.shopping.items.some((item) => item.purchased))) return;
     const message = planId === 'all' ? 'Снять все отметки о покупках во всех рационах?'
       : 'Снять все отметки о покупках в выбранном рационе?';
@@ -144,7 +194,7 @@ export class ShoppingController {
 
   async exportShopping(fileType) {
     const planId = this.editableShoppingPlanId();
-    if (!planId) return;
+    if (!planId || this.pending.size) return;
     const context = this.app.account.sessionContext();
     await this.app.runMutation(`export-${fileType}`, async () => {
       const file = await this.app.api.downloadShoppingList(planId, fileType);

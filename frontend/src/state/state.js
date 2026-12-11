@@ -38,6 +38,8 @@ export function createInitialState() {
     shoppingPlanId: null,
     shopping: null,
     shoppingStatus: 'idle',
+    shoppingPending: new Set(),
+    hidePurchased: false,
     busy: null,
     error: null,
     authTab: 'login',
@@ -73,6 +75,8 @@ export function clearPrivateState(state) {
   state.shoppingPlanId = null;
   state.shopping = null;
   state.shoppingStatus = 'idle';
+  state.shoppingPending = new Set();
+  state.hidePurchased = false;
 }
 
 export function setFavorites(state, favorites) {

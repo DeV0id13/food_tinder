@@ -30,6 +30,7 @@ export class AccountController {
       || session.authenticated !== this.state.session.authenticated) {
       this.sessionGeneration += 1;
       this.app.motion.reset();
+      this.app.shopping.resetPending();
       this.app.plans.transfer.cancel();
       this.app.plans.clearTransferUndo();
       this.app.navigation.historyReplay = null;

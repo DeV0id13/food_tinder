@@ -6,22 +6,22 @@ import {groupShoppingItems} from '../utils/shopping.js';
 
 function planSelect(state) {
   return `<label class="select-label">Рацион
-    <select data-change="shopping-plan" ${state.busy ? 'disabled' : ''}>
-      <option value="all" ${state.shoppingPlanId === 'all' ? 'selected' : ''}>Все</option>
+    <select data-change="shopping-plan" ${state.busy || state.shoppingPending.size ? 'disabled' : ''}>
+      <option value="all" ${state.shoppingPlanId === 'all' ? 'selected' : ''}>Все рационы</option>
       ${state.plans.map((plan) => `<option value="${plan.id}" ${Number(state.shoppingPlanId) === plan.id ? 'selected' : ''}>${escapeHtml(planTitle(plan))}</option>`).join('')}
     </select>
+    ${state.shoppingPlanId === 'all' ? '<span class="form-help">Включая прошлые рационы и их копии.</span>' : ''}
   </label>`;
 }
 
 function checklist(state, items) {
-  const disabled = state.busy ? 'disabled' : '';
   return groupShoppingItems(items).map(([label, group]) => `<section class="shopping-group">
     <h3>${label}</h3>
     <ul class="shopping-items">${group.map((item) => `<li class="${item.purchased ? 'is-purchased' : ''}">
       <label class="shopping-item">
         <input id="purchase-${item.ingredient_id}" type="checkbox" data-change="purchase"
           data-plan-id="${state.shopping.plan_id}" data-ingredient-id="${item.ingredient_id}"
-          aria-label="Куплено: ${escapeAttr(item.name)}" ${item.purchased ? 'checked' : ''} ${disabled} />
+          aria-label="Куплено: ${escapeAttr(item.name)}" ${item.purchased ? 'checked' : ''} ${state.busy || state.shoppingPending.has(item.ingredient_id) ? 'disabled' : ''} />
         <span>${escapeHtml(item.name)}</span>
         <b title="${escapeAttr(`${formatIngredientQuantity(item.quantity)} ${formatUnit(item.unit)}`)}">${escapeHtml(formatShoppingQuantity(item.quantity, item.unit))}</b>
       </label>
@@ -51,17 +51,20 @@ export function renderShoppingView(state) {
   }
   const items = state.shopping?.items || [];
   const purchased = items.filter((item) => item.purchased).length;
-  const disabled = state.busy ? 'disabled' : '';
+  const disabled = state.busy || state.shoppingPending.size ? 'disabled' : '';
+  const visible = state.hidePurchased ? items.filter((item) => !item.purchased) : items;
   return `${header}
     <div class="shopping-layout">
       <section class="shopping-card" aria-labelledby="shopping-title">
         <header class="shopping-card-header">
           <div><h2 id="shopping-title">Продукты</h2>
-            ${items.length ? `<p class="shopping-progress" role="status">Куплено ${purchased} из ${items.length}</p>` : ''}
+            ${items.length ? `<div class="shopping-progress"><p role="status">Куплено ${purchased} из ${items.length}</p>
+              <progress aria-label="Прогресс покупок" value="${purchased}" max="${items.length}"></progress></div>` : ''}
           </div>
           <button class="button button-secondary button-small" data-action="refresh-shopping" ${disabled}>Обновить</button>
         </header>
-        ${items.length ? checklist(state, items) : `<div class="compact-empty"><b>Список покупок пуст</b>
+        ${items.length ? `<label class="shopping-hide"><input type="checkbox" data-change="hide-purchased" ${state.hidePurchased ? 'checked' : ''} /> Скрыть купленные</label>` : ''}
+        ${items.length ? (visible.length ? checklist(state, visible) : '<div class="compact-empty"><b>Все продукты куплены</b><span>Снимите фильтр, чтобы увидеть весь список.</span></div>') : `<div class="compact-empty"><b>Список покупок пуст</b>
           ${state.shoppingPlanId === 'all'
             ? '<span>Добавьте блюда в любой рацион.</span><button class="text-button" data-action="open-plans">Открыть рационы</button>'
             : `<span>Добавьте блюда в выбранный рацион.</span><button class="text-button" data-action="edit-plan" data-plan-id="${state.shoppingPlanId}">Открыть рацион</button>`}

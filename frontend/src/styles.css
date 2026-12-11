@@ -476,12 +476,11 @@ main:focus { outline: none; }
   text-align: start;
 }
 
-/* Keep actual compound words intact; shrink titles relative to their own column.
-   Only pathological unspaced strings need local horizontal scrolling. */
+/* Keep compound words intact and fit text to the actual column without local scrollbars. */
 .recipe-title-text {
   display: block;
   max-inline-size: 100%;
-  font-size: min(1em, max(0.875rem, var(--recipe-title-fit)));
+  font-size: min(1em, var(--recipe-title-fit));
   line-height: 1.15;
   letter-spacing: -0.04em;
   word-break: normal;
@@ -489,7 +488,7 @@ main:focus { outline: none; }
   hyphens: none;
   white-space: normal;
   text-wrap: balance;
-  overflow-x: auto;
+  overflow: visible;
 }
 
 .recipe-title-word { display: inline-block; white-space: nowrap; }
@@ -669,7 +668,10 @@ legend { margin-bottom: 0.5rem; padding: 0; }
 
 .shopping-layout { grid-template-columns: minmax(0, 2fr) minmax(14rem, 0.85fr); }
 .shopping-card-header { padding-bottom: 1rem; }
-.shopping-progress { margin-top: 0.35rem; color: var(--muted); }
+.shopping-progress { margin-top: 0.35rem; color: var(--muted); display: grid; gap: 0.35rem; }
+.shopping-progress progress { display: block; width: min(100%, 20rem); height: 0.5rem; accent-color: var(--accent); }
+.shopping-hide { display: flex; align-items: center; gap: 0.5rem; width: fit-content; margin-bottom: 1.25rem; font-weight: 400; }
+.shopping-hide input { width: 1rem; height: 1rem; margin: 0; }
 .shopping-group { margin-bottom: 1.25rem; }
 .shopping-group h3 { margin-bottom: 0.55rem; font-size: 1.45rem; }
 .shopping-items, .ingredient-list, .steps-list { margin: 0; padding: 0; list-style: none; }
@@ -1087,7 +1089,7 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
   }
   .plan-library { position: sticky; top: 8rem; }
   .plan-library-results { flex-direction: column; max-height: min(52dvh, 31rem); }
-  .plan-library-card { flex-basis: auto; }
+  .plan-library-card { flex: 0 0 auto; }
 }
 
 @media (max-width: 48rem) {
