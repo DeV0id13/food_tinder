@@ -6,6 +6,10 @@ export class RealApi {
     this.client = client;
   }
 
+  setSession(session) {
+    this.client.setSession?.(session);
+  }
+
   getSession() {
     return this.client.request('auth/session/');
   }
@@ -26,9 +30,9 @@ export class RealApi {
     return this.client.request('auth/register/', {method: 'POST', body: payload});
   }
 
-  async login(payload) {
-    await this.client.request('auth/login/', {method: 'POST', body: payload});
-    return this.getSession();
+  login(payload) {
+    // Django returns the confirmed session and rotates the CSRF cookie on this response.
+    return this.client.request('auth/login/', {method: 'POST', body: payload});
   }
 
   async logout() {

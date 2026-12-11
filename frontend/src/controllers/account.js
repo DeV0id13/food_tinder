@@ -49,6 +49,7 @@ export class AccountController {
     }
     if (session.authenticated || reset) this.app.plans.planDrafts.keepOnly(session.authenticated ? session.id : null);
     this.state.session = session;
+    this.app.api.setSession?.(session);
     this.state.sessionKnown = true;
     this.app.navigation.watchUnsavedChanges();
     if (previous.authenticated && previous.id !== session.id && this.state.view === 'recipes') {

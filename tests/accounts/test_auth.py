@@ -505,3 +505,25 @@ def test_profile_patch_locks_row_and_writes_only_requested_columns():
     assert 'SET "height_cm" =' in writes[0]
     assert '"weight_kg"' not in writes[0]
     assert UserProfile.objects.get(user=user).weight_kg == Decimal("65.25")
+
+
+def test_stale_browser_identity_cannot_read_or_change_another_account():
+    old = create_user("old@example.com")
+    current = create_user("current@example.com")
+    client = csrf_client()
+    client.force_login(current)
+    client.get(f"{BASE}session/")
+    stale = {"HTTP_X_FOODTINDER_USER_ID": str(old.pk)}
+    assert client.get(f"{BASE}account/", **stale).json()["code"] == "session_changed"
+    response = client.patch(
+        f"{BASE}account/", {"first_name": "Wrong"}, format="json", **csrf_header(client), **stale
+    )
+    assert response.status_code == 403
+    assert "no-store" in response["Cache-Control"]
+    current.refresh_from_db()
+    assert current.first_name == ""
+    expected = {"HTTP_X_FOODTINDER_USER_ID": str(current.pk)}
+    assert client.get(f"{BASE}account/", **expected).json()["email"] == current.email
+    client.logout()
+    assert client.get(f"{BASE}session/", **expected).status_code == 403
+    assert client.get(f"{BASE}session/", HTTP_X_FOODTINDER_USER_ID="guest").status_code == 200

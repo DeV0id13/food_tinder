@@ -155,11 +155,12 @@ export class RecipesController {
       }
       state.catalog = page;
       state.catalogStatus = 'ready';
-    } catch {
+    } catch (error) {
       if (!current()) return;
       state.catalogStatus = 'error';
+      if (error?.details?.code === 'session_changed') await this.app.handleError(error, current);
     }
-    this.paintCatalog();
+    if (current()) this.paintCatalog();
   }
 
   async loadFavorites(shouldRender = true) {

@@ -115,8 +115,9 @@ proxy: {
 
 При старте клиент вызывает `GET /api/v1/auth/session/`, получает cookie `csrftoken`, читает
 её непосредственно перед unsafe request и отправляет `X-CSRFToken`. Все запросы используют
-`credentials: "include"`. После login клиент повторно вызывает session endpoint, потому что
-Django ротирует CSRF token.
+`credentials: "include"`. Login возвращает подтверждённую сессию и ротирует CSRF cookie;
+следующий запрос читает новый токен. Запросы SPA привязаны к ожидаемому аккаунту через
+`X-FoodTinder-User-ID`; сервер отклоняет несовпадающую сессию.
 
 ### Проверка с телефона
 
