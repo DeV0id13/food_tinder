@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FoodTinderApp} from '../src/app.js';
 import {ApiError} from '../src/api/errors.js';
+import {InterfaceMotion} from '../src/utils/motion.js';
 import {RealApi} from '../src/api/real-api.js';
 import {makePlanDraft} from '../src/utils/plans.js';
 import {setFavorites} from '../src/state/state.js';
@@ -251,7 +252,7 @@ test('logout clears private data immediately while optional session refresh is s
   await Promise.resolve();
   assert.equal(app.state.session.authenticated, false);
   assert.equal(app.state.favorites, null);
-  assert.match(app.root.innerHTML, /data-action="navigate" data-view="auth"[^>]*>\s*Войти\s*<\/button>/);
+  assert.match(app.root.innerHTML, /data-action="navigate" data-view="auth"[^>]*>\s*Войти<span class="nav-underline" aria-hidden="true"><\/span>\s*<\/button>/);
   refresh.resolve(guest);
   await logout;
 });
@@ -1555,4 +1556,26 @@ test('shopping refreshes previously cached plan choices on entry and refresh', a
   await app.onClick({target: {closest: () => ({dataset: {action: 'refresh-shopping'}})}});
   assert.deepEqual(app.state.plans.map(({id}) => id), [2, 1]);
   assert.deepEqual(reads, [1, 1]);
+});
+
+test('interaction motion retargets a running effect after render and respects reduced motion', async () => {
+  const preference = {matches: false};
+  let animated = 0;
+  let cancelled = 0;
+  const animation = {effect: {target: null}, finished: new Promise(() => {}),
+    cancel() { cancelled++; }};
+  const first = {animate() { animated++; animation.effect.target = first; return animation; }};
+  const second = {};
+  let element = first;
+  const motion = new InterfaceMotion({querySelector: () => element}, {matchMedia: () => preference});
+  motion.page('catalog');
+  element = second;
+  motion.sync();
+  assert.equal(animation.effect.target, second);
+  assert.equal(animated, 1);
+  preference.matches = true;
+  motion.sync();
+  motion.page('catalog');
+  assert.equal(cancelled, 1);
+  assert.equal(animated, 1);
 });

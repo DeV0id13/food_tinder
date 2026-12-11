@@ -110,10 +110,13 @@ export class ShoppingController {
   async changePurchases(planId, write, focusSelector) {
     const context = this.app.account.sessionContext();
     const current = () => this.app.account.isCurrentSession(context) && this.state.shoppingPlanId === planId;
+    const previous = new Map(this.state.shopping.items.map((item) => [item.ingredient_id, item.purchased]));
+    let saved = false;
     await this.app.runMutation('purchases', async () => {
       let stale = false;
       try {
         await write();
+        saved = true;
       } catch (error) {
         if (![404, 409].includes(error.status)) {
           if (current()) throw error;
@@ -127,7 +130,16 @@ export class ShoppingController {
         this.app.toast('Список покупок изменился. Проверьте количество и повторите отметку.');
       }
     });
-    if (current() && this.state.view === 'shopping') this.root.querySelector?.(focusSelector)?.focus();
+    if (current() && this.state.view === 'shopping') {
+      if (saved && this.state.shoppingStatus === 'ready') {
+        for (const item of this.state.shopping?.items || []) {
+          if (previous.has(item.ingredient_id) && previous.get(item.ingredient_id) !== item.purchased) {
+            this.app.motion.purchase(item.ingredient_id, item.purchased);
+          }
+        }
+      }
+      this.root.querySelector?.(focusSelector)?.focus();
+    }
   }
 
   async exportShopping(fileType) {

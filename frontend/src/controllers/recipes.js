@@ -117,7 +117,7 @@ export class RecipesController {
     this.state.catalogPageSize = size;
     this.state.catalogOffset = 0;
     this.app.navigation.writeRoute();
-    return this.loadCatalog();
+    return this.loadCatalog({animate: true});
   }
 
   async changeCatalogPage(offset) {
@@ -126,13 +126,13 @@ export class RecipesController {
       || offset % size !== 0 || offset === this.state.catalogOffset) return;
     this.state.catalogOffset = offset;
     this.app.navigation.writeRoute();
-    await this.loadCatalog();
+    await this.loadCatalog({animate: true});
     if (this.state.view === 'recipes' && this.state.catalogOffset === offset) {
       this.root.querySelector?.('[data-catalog-results]')?.focus?.();
     }
   }
 
-  async loadCatalog() {
+  async loadCatalog({animate = false} = {}) {
     this.invalidateCatalog();
     const abort = new AbortController();
     this.catalogAbort = abort;
@@ -151,7 +151,7 @@ export class RecipesController {
       if (state.catalogPageSize !== 'all' && !page.results.length && state.catalogOffset >= page.count && state.catalogOffset) {
         state.catalogOffset = Math.floor(Math.max(0, page.count - 1) / state.catalogPageSize) * state.catalogPageSize;
         this.app.navigation.writeRoute(true);
-        return this.loadCatalog();
+        return this.loadCatalog({animate});
       }
       state.catalog = page;
       state.catalogStatus = 'ready';
@@ -160,7 +160,12 @@ export class RecipesController {
       state.catalogStatus = 'error';
       if (error?.details?.code === 'session_changed') await this.app.handleError(error, current);
     }
-    if (current()) this.paintCatalog();
+    if (current()) {
+      this.paintCatalog();
+      if (animate && this.state.view === 'recipes' && state.catalogStatus === 'ready') {
+        this.app.motion.page('catalog');
+      }
+    }
   }
 
   async loadFavorites(shouldRender = true) {
@@ -197,7 +202,7 @@ export class RecipesController {
     if (!CATALOG_PAGE_SIZES.includes(size) || filters.pageSize === size) return;
     filters.pageSize = size;
     filters.offset = 0;
-    this.updateFavoriteResults({replace: false, reset: false});
+    this.updateFavoriteResults({replace: false, reset: false, animate: true});
   }
 
   changeFavoritePage(offset) {
@@ -205,11 +210,11 @@ export class RecipesController {
     if (filters.pageSize === 'all' || !Number.isInteger(offset) || offset < 0
       || offset % filters.pageSize !== 0 || offset === filters.offset) return;
     filters.offset = offset;
-    this.updateFavoriteResults({replace: false, reset: false});
+    this.updateFavoriteResults({replace: false, reset: false, animate: true});
     this.root.querySelector?.('[data-favorites-results]')?.focus?.();
   }
 
-  updateFavoriteResults({replace = true, reset = true} = {}) {
+  updateFavoriteResults({replace = true, reset = true, animate = false} = {}) {
     if (reset) this.state.favoriteFilters.offset = 0;
     // Clamp before writing history, including after a filter shrinks the list.
     if (this.state.favoritesStatus === 'ready') this.state.favoriteFilters.offset = favoritePage(this.state).offset;
@@ -218,6 +223,7 @@ export class RecipesController {
     if (results) results.innerHTML = renderFavoriteResults(this.state);
     const count = this.root.querySelector?.('[data-favorites-count]');
     if (count) count.textContent = favoriteSearchCount(this.state);
+    if (animate && this.state.view === 'favorites') this.app.motion.page('favorites');
   }
 
   async swipe(recipeId, action) {
@@ -225,13 +231,24 @@ export class RecipesController {
     const context = this.app.account.sessionContext();
     if (!this.state.session.authenticated) {
       if (action === 'dislike') {
-        this.state.guestHidden.add(recipeId);
-        this.state.lastSwipe = {recipeId, message: 'Скрыто до перезагрузки', deadline: this.app.now() + UNDO_WINDOW_MS};
-        this.app.render();
+        let completed = false;
+        await this.app.runMutation(`recipe-${recipeId}`, async () => {
+          const outgoing = this.app.motion.leaveFeed(recipeId, action);
+          if (outgoing) await outgoing.finished.catch(() => {});
+          if (!this.app.account.isCurrentSession(context)) return;
+          this.state.guestHidden.add(recipeId);
+          this.state.lastSwipe = {recipeId, message: 'Скрыто до перезагрузки', deadline: this.app.now() + UNDO_WINDOW_MS};
+          completed = true;
+        });
+        if (!completed || !this.app.account.isCurrentSession(context)) return;
+        this.app.motion.enterFeed(recipeId);
         this.focusUndo();
         if (this.state.feed?.next && !visibleFeedRecipes(this.state).length) {
           await this.loadFeed(true, {continueGuest: true});
-          if (this.app.account.isCurrentSession(context) && this.state.lastSwipe?.recipeId === recipeId) this.focusUndo();
+          if (this.app.account.isCurrentSession(context) && this.state.lastSwipe?.recipeId === recipeId) {
+            this.app.motion.enterFeed(recipeId);
+            this.focusUndo();
+          }
         }
         return;
       }
@@ -244,6 +261,9 @@ export class RecipesController {
       const message = action === 'like' ? 'Добавлено в избранное' : 'Скрыто до завтра';
       const remaining = result?.undo_remaining_ms ?? UNDO_WINDOW_MS;
       const deadline = this.app.now() + Math.min(UNDO_WINDOW_MS, remaining);
+      const outgoing = this.app.motion.leaveFeed(recipeId, action);
+      if (outgoing) await outgoing.finished.catch(() => {});
+      if (!this.app.account.isCurrentSession(context)) return;
       this.state.lastSwipe = result?.undo_token ? {recipeId, token: result.undo_token, message, deadline} : null;
       if (this.state.feed) {
         this.state.feed = {...this.state.feed, results: this.state.feed.results.filter(({id}) => id !== recipeId)};
@@ -252,6 +272,7 @@ export class RecipesController {
       if (!this.state.lastSwipe) this.app.toast(message);
     });
     if (!succeeded || !this.app.account.isCurrentSession(context)) return;
+    const entered = this.app.motion.enterFeed(recipeId);
     this.focusUndo();
     await Promise.all([
       this.loadFeed(false),
@@ -260,6 +281,7 @@ export class RecipesController {
     if (this.app.account.isCurrentSession(context) && !this.state.busy && this.state.view === 'feed') {
       const focusedUndo = this.browser?.document?.activeElement?.dataset?.action === 'undo-swipe';
       this.app.render();
+      this.app.motion.enterFeed(entered);
       if (focusedUndo) this.focusUndo();
     }
   }
@@ -314,6 +336,8 @@ export class RecipesController {
     const inFilteredCatalog = this.state.view === 'recipes' && this.state.catalogFavoritesOnly;
     const shouldFavorite = !inFilteredCatalog && !this.state.favoriteIds.has(recipeId);
     const context = this.app.account.sessionContext();
+    const view = this.state.view;
+    let succeeded = false;
     await this.app.runMutation(`recipe-${recipeId}`, async () => {
       await this.app.api.setFavorite(recipeId, shouldFavorite);
       if (!this.app.account.isCurrentSession(context)) return;
@@ -326,8 +350,14 @@ export class RecipesController {
         await this.loadFavorites(false);
       }
       if (this.state.view === 'recipes' && this.state.catalogFavoritesOnly) await this.loadCatalog();
-      if (this.app.account.isCurrentSession(context)) this.app.toast(shouldFavorite ? 'Добавлено в избранное' : 'Удалено из избранного');
+      if (this.app.account.isCurrentSession(context)) {
+        succeeded = true;
+        this.app.toast(shouldFavorite ? 'Добавлено в избранное' : 'Удалено из избранного');
+      }
     });
+    if (succeeded && this.app.account.isCurrentSession(context) && this.state.view === view) {
+      this.app.motion.favorite(recipeId, shouldFavorite);
+    }
   }
 
   async openRecipeDetail(recipeId) {
