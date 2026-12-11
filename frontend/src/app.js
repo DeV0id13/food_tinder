@@ -186,6 +186,7 @@ export class FoodTinderApp {
       return this.render();
     }
     if (action === 'auth-tab') {
+      if (this.state.busy) return;
       const email = this.root.querySelector?.('.auth-form [name="email"]');
       if (email) this.state.registeredEmail = email.value;
       this.state.authTab = control.dataset.tab;

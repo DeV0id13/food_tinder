@@ -11,6 +11,7 @@ import {readRoute, routeUrl} from '../src/utils/routes.js';
 const userA = {authenticated: true, id: 1, email: 'a@example.com'};
 const userB = {authenticated: true, id: 2, email: 'b@example.com'};
 const guest = {authenticated: false, id: null, email: null};
+const guestWorkspace = {authenticated: false, id: 99, email: null};
 const networkError = () => new ApiError({type: 'network'});
 
 function deferred() {
@@ -249,7 +250,7 @@ test('logout clears private data immediately while optional session refresh is s
   const app = createApp({getSession: () => refresh.promise});
   setFavorites(app.state, [{id: 11}]);
   const logout = app.account.logout();
-  await Promise.resolve();
+  await new Promise(setImmediate);
   assert.equal(app.state.session.authenticated, false);
   assert.equal(app.state.favorites, null);
   assert.match(app.root.innerHTML, /data-action="navigate" data-view="auth"[^>]*>\s*Войти<span class="nav-underline" aria-hidden="true"><\/span>\s*<\/button>/);
@@ -431,13 +432,20 @@ test('catalog sends combined filters and clears user-specific results on session
   assert.deepEqual([app.state.catalogQuery, app.state.catalogMeal, app.state.catalogMaxTime, app.state.catalogSort], ['', '', 0, 'id']);
 });
 
-test('guests can undo the last local hide without restoring earlier hides', async () => {
-  const app = createApp({swipe: () => assert.fail('Guest called the server')});
-  app.account.setSession(guest);
+test('guests use the server for swipes and undo without restoring earlier hides', async () => {
+  const hidden = new Set();
+  const app = createApp({
+    swipe: async (id, action) => { assert.equal(action, 'dislike'); hidden.add(id); return {undo_token: String(id)}; },
+    undoSwipe: async (token) => hidden.delete(Number(token)),
+    getFeed: async () => recipePage([1, 2, 3].filter(id => !hidden.has(id)).map(id => ({id, title: 'Блюдо'}))),
+  });
+  app.account.setSession(guestWorkspace);
+  await app.recipes.loadFeed();
   await app.recipes.swipe(1, 'dislike');
   await app.recipes.swipe(2, 'dislike');
   await app.recipes.undoSwipe();
-  assert.deepEqual([...app.state.guestHidden], [1]);
+  assert.deepEqual([...hidden], [1]);
+  assert.deepEqual(app.state.feed.results.map(({id}) => id), [2, 3]);
   assert.equal(app.state.lastSwipe, null);
 });
 
@@ -628,22 +636,21 @@ test('private direct links and reload wait for the session before loading the re
   assert.equal(browser.location.pathname, '/shopping');
 });
 
-test('anonymous direct links stay on the private view and sign-in returns to it', async () => {
+test('guest direct links load their workspace, and sign-in replaces it with account data', async () => {
   const browser = createBrowser('/favorites');
   const favorites = [{id: 42, title: 'Сырники'}];
-  let reads = 0;
-  const app = createApp({getSession: async () => guest, getFavorites: async () => {
-    reads += 1;
-    return favorites;
-  }}, browser);
+  let signedIn = false;
+  const app = createApp({
+    getSession: async () => guestWorkspace,
+    getFavorites: async () => signedIn ? favorites : [],
+    login: async () => { signedIn = true; return userB; },
+  }, browser);
   await app.start();
-  assert.equal(reads, 0);
-  assert.equal(browser.location.pathname, '/favorites');
-  assert.match(app.root.innerHTML, /Избранное доступно после входа/i);
+  assert.equal(app.state.session.id, guestWorkspace.id);
+  assert.match(app.root.innerHTML, /В избранном пусто/);
   await app.account.showAuth();
   assert.equal(browser.location.pathname + browser.location.search, '/account?next=favorites');
   await app.account.login({});
-  assert.equal(reads, 1);
   assert.equal(browser.location.pathname, '/favorites');
   assert.equal(app.state.view, 'favorites');
   assert.deepEqual(app.state.favorites, favorites);
@@ -712,7 +719,7 @@ test('logout removes private data and back navigation shows sign-in without priv
   browser.history.back();
   assert.equal(browser.location.pathname, '/favorites');
   assert.equal(reads, 1);
-  assert.match(app.root.innerHTML, /Избранное доступно после входа/i);
+  assert.match(app.root.innerHTML, /Не удалось открыть гостевое пространство/i);
   assert.doesNotMatch(app.root.innerHTML, /Личный рецепт/);
   assert.equal(app.state.favoriteIds.size, 0);
 });
@@ -739,8 +746,12 @@ test('swipe clock updates in place, replaces the old deadline and expires on vis
   const browser = createBrowser('/');
   browser.document = Object.assign(new EventTarget(), {hidden: false});
   browser.matchMedia = () => ({matches: true});
-  const app = createApp({swipe: () => assert.fail('Guest called the server')}, browser);
-  app.account.setSession(guest);
+  const calls = [];
+  const app = createApp({
+    swipe: async (id) => { calls.push(id); return {undo_token: String(id)}; },
+    undoSwipe: () => assert.fail('An expired undo must not call the server'),
+  }, browser);
+  app.account.setSession(guestWorkspace);
   app.state.initialLoading = false;
   let now = 0;
   app.now = () => now;
@@ -773,7 +784,7 @@ test('swipe clock updates in place, replaces the old deadline and expires on vis
   assert.equal(removed, 1);
   assert.equal(app.state.lastSwipe, null);
   await app.recipes.undoSwipe();
-  assert.deepEqual([...app.state.guestHidden], [1, 2]);
+  assert.deepEqual(calls, [1, 2]);
 });
 
 test('a late server rejection removes undo and refreshes both collections', async () => {
@@ -1019,15 +1030,18 @@ test('account data forms use API without changing auth status and clear after lo
   assert.equal(app.state.accountStatus, 'idle');
 });
 
-test('registration sends first name with email and password', async () => {
+test('registration sends first name and immediately promotes the same guest owner', async () => {
   let payload;
   const app = createApp({register: async (value) => {
     payload = value;
-    return {email: value.email, first_name: value.first_name};
+    return {authenticated: true, id: guestWorkspace.id, email: value.email, first_name: value.first_name};
   }});
+  app.account.setSession(guestWorkspace);
+  app.state.view = 'auth';
   await app.account.register({first_name: 'Алиса', email: 'alice@example.com', password: 'Valid_pass123'});
   assert.equal(payload.first_name, 'Алиса');
-  assert.equal(app.state.registeredEmail, 'alice@example.com');
+  assert.deepEqual(app.state.session, {authenticated: true, id: guestWorkspace.id, email: 'alice@example.com'});
+  assert.equal(app.state.registeredEmail, '');
 });
 
 function editTitle(app, value) {
@@ -1479,50 +1493,41 @@ test('shopping recovers from a plan deleted in another tab without retrying its 
   assert.equal(browser.location.search, '?plan_id=2');
 });
 
-test('guest feed fetches the next page, preserves undo and stops only at the end', async () => {
-  const first = Array.from({length: 30}, (_, i) => ({id: i + 1, title: `Рецепт ${i + 1}`}));
-  const last = {id: 31, title: 'Следующая страница'};
-  const next = '/api/v1/preferences/feed/?limit=30&offset=30';
+test('guest feed refetches the first server page after every swipe and keeps undo', async () => {
+  const all = Array.from({length: 31}, (_, i) => ({id: i + 1, title: `Рецепт ${i + 1}`}));
+  const hidden = new Set();
   const calls = [];
   const app = createApp({
     getFeed: async (url) => {
       calls.push(url ?? null);
-      return url === next ? recipePage([last], {count: 31}) : recipePage(first, {count: 31, next});
+      const visible = all.filter(({id}) => !hidden.has(id));
+      return recipePage(visible.slice(0, 30), {count: visible.length});
     },
-    swipe: () => assert.fail('Guest called the server'),
+    swipe: async (id) => { hidden.add(id); return {undo_token: String(id)}; },
+    undoSwipe: async (token) => hidden.delete(Number(token)),
   });
-  app.account.setSession(guest);
+  app.account.setSession(guestWorkspace);
   app.state.initialLoading = false;
   await app.recipes.loadFeed();
-  for (const recipe of first) await app.recipes.swipe(recipe.id, 'dislike');
-  assert.deepEqual(calls, [null, next]);
-  assert.match(app.root.innerHTML, /Следующая страница/);
+  for (const recipe of all.slice(0, 30)) await app.recipes.swipe(recipe.id, 'dislike');
+  assert.match(app.root.innerHTML, /Рецепт 31/);
   await app.recipes.undoSwipe();
-  assert.equal(app.state.guestHidden.has(30), false);
+  assert.equal(hidden.has(30), false);
   assert.match(app.root.innerHTML, /Рецепт 30/);
   await app.recipes.swipe(30, 'dislike');
   await app.recipes.swipe(31, 'dislike');
   assert.match(app.root.innerHTML, /В ленте пока пусто/);
-  assert.deepEqual(calls, [null, next]);
+  assert.ok(calls.every(url => url === null));
 });
 
-test('guest feed skips locally hidden pages when returning to the feed', async () => {
-  const next = '/api/v1/preferences/feed/?limit=30&offset=30';
-  const calls = [];
-  const app = createApp({
-    getFeed: async (url) => {
-      calls.push(url ?? null);
-      return url === next ? recipePage([{id: 31, title: 'Новый рецепт'}])
-        : recipePage([{id: 1, title: 'Скрытый рецепт'}], {next});
-    },
-  });
-  app.account.setSession(guest);
-  app.state.initialLoading = false;
-  app.state.guestHidden.add(1);
-  await app.recipes.loadFeed();
-  assert.deepEqual(calls, [null, next]);
+test('guest reload uses persisted server exclusions rather than local hides', async () => {
+  const app = createApp({getSession: async () => guestWorkspace,
+    getFeed: async () => recipePage([{id: 31, title: 'Новый рецепт'}]),
+    getFavorites: async () => []});
+  await app.start();
   assert.match(app.root.innerHTML, /Новый рецепт/);
-  assert.doesNotMatch(app.root.innerHTML, /Скрытый рецепт/);
+  assert.equal(app.state.session.id, guestWorkspace.id);
+  assert.equal(app.state.session.authenticated, false);
 });
 
 test('session mismatch clears old private state without replaying the rejected write', async () => {
@@ -1600,30 +1605,34 @@ test('shopping marks update independently before API replies and a rejected mark
   assert.equal(app.state.shoppingPending.size, 0);
 });
 
-test('guest bookmark survives login failure and saves exactly once after successful login', async () => {
+test('guest bookmark is saved immediately, but never replayed into an existing account', async () => {
   let failed = true;
+  let signedIn = false;
   const writes = [];
   const app = createApp({
     login: async () => {
       if (failed) throw new ApiError({type: 'validation', details: {non_field_errors: ['Invalid credentials.']}});
+      signedIn = true;
       return userA;
     },
     setFavorite: async (id, value) => writes.push([id, value]),
-    getFavorites: async () => writes.length ? [{id: 11, title: 'Омлет'}] : [],
+    getFavorites: async () => !signedIn && writes.length ? [{id: 11, title: 'Омлет'}] : [],
   });
-  app.account.setSession(guest);
+  app.account.setSession(guestWorkspace);
   app.state.initialLoading = false;
   await app.recipes.toggleFavorite(11);
-  assert.equal(app.state.view, 'auth');
+  assert.deepEqual(writes, [[11, true]]);
+  assert.ok(app.state.favoriteIds.has(11));
+  await app.account.showAuth();
   await app.account.login({email: 'guest@example.com', password: 'wrong'});
   assert.equal(app.state.registeredEmail, 'guest@example.com');
   assert.match(app.root.innerHTML, /Неверный email или пароль/);
-  assert.equal(writes.length, 0);
+  assert.ok(app.state.favoriteIds.has(11));
   failed = false;
   await app.account.login({email: 'guest@example.com', password: 'Valid_pass123'});
   assert.deepEqual(writes, [[11, true]]);
   assert.equal(app.state.view, 'feed');
-  assert.ok(app.state.favoriteIds.has(11));
+  assert.equal(app.state.favoriteIds.size, 0);
 });
 
 test('save and open shopping navigates only after successful creation and skips a redundant clean save', async () => {
@@ -1651,4 +1660,25 @@ test('save and open shopping navigates only after successful creation and skips 
   await app.plans.saveAndOpenShopping();
   assert.equal(saves, 1);
   assert.equal(app.state.view, 'shopping');
+});
+
+test('registration keeps a guest draft and returns to the new-plan editor', async () => {
+  const browser = createBrowser('/plans?draft=new');
+  const app = createApp({
+    getSession: async () => guestWorkspace,
+    register: async () => ({authenticated: true, id: guestWorkspace.id, email: 'new@example.com'}),
+    getFavorites: async () => [],
+  }, browser);
+  await app.start();
+  editTitle(app, 'Гостевой рацион');
+  await app.navigation.navigate('auth');
+  assert.equal(app.dialog.open, true);
+  await app.navigation.resolveNavigationDecision(false);
+  assert.equal(app.state.view, 'auth');
+  assert.match(browser.location.search, /draft=new/);
+  await app.account.register({first_name: 'Алиса', email: 'new@example.com', password: 'Valid_pass123'});
+  assert.equal(app.state.session.id, guestWorkspace.id);
+  assert.equal(app.state.view, 'plans');
+  assert.equal(app.state.planMode, 'new');
+  assert.equal(app.state.planDraft.plan.title, 'Гостевой рацион');
 });

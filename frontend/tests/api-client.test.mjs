@@ -145,7 +145,7 @@ test('429 displays a safe retry message and never retries the submitted POST', a
   }
 });
 
-test('session-bound requests include the expected account, not auth bootstrap requests', async () => {
+test('session-bound requests include the expected account or guest, except session discovery', async () => {
   const sent = [];
   const client = new ApiClient({
     cookieReader: () => 'csrftoken=token',
@@ -159,11 +159,14 @@ test('session-bound requests include the expected account, not auth bootstrap re
   await client.request('auth/account/', {method: 'PATCH', body: {first_name: 'Name'}});
   await client.request('auth/session/');
   await client.request('auth/login/', {method: 'POST', body: {}});
-  client.setSession({authenticated: false, id: null});
+  client.setSession({authenticated: false, id: 99});
   await client.request('preferences/feed/');
+  await client.request('auth/register/', {method: 'POST', body: {}});
+  await client.request('auth/login/', {method: 'POST', body: {}});
   assert.deepEqual(sent, [
     ['/api/v1/auth/account/', '12'], ['/api/v1/auth/account/', '12'],
-    ['/api/v1/auth/session/', null], ['/api/v1/auth/login/', null],
-    ['/api/v1/preferences/feed/', 'guest'],
+    ['/api/v1/auth/session/', null], ['/api/v1/auth/login/', '12'],
+    ['/api/v1/preferences/feed/', 'guest:99'], ['/api/v1/auth/register/', 'guest:99'],
+    ['/api/v1/auth/login/', 'guest:99'],
   ]);
 });

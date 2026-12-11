@@ -141,7 +141,7 @@ export class AccountController {
     const planMode = this.app.navigation.authReturnPlanMode;
     await this.app.runMutation('auth', async () => {
       // Finish submitted guest marks before converting the owner or discarding it.
-      await this.app.shopping.waitForPending();
+      if (this.app.shopping.pending.size) await this.app.shopping.waitForPending();
       if (!this.isCurrentSession(context)) return;
       const result = await (registering ? this.app.api.register(payload) : this.app.api.login(payload));
       if (!this.isCurrentSession(context)) return;
@@ -168,7 +168,7 @@ export class AccountController {
     if (this.state.busy) return;
     const context = this.sessionContext();
     await this.app.runMutation('auth', async () => {
-      await this.app.shopping.waitForPending();
+      if (this.app.shopping.pending.size) await this.app.shopping.waitForPending();
       if (!this.isCurrentSession(context)) return;
       await this.app.api.logout();
       if (!this.isCurrentSession(context)) return;

@@ -14,7 +14,7 @@ import {createInitialState, clearPrivateState} from '../src/state/state.js';
 import {ApiError} from '../src/api/errors.js';
 import {groupShoppingItems} from '../src/utils/shopping.js';
 
-test('account screens use product language and registration explains the password and separate login', () => {
+test('account screens use product language and registration explains the password and automatic login', () => {
   const state = createInitialState();
   for (const [tab, title] of [['login', 'Вход'], ['register', 'Регистрация']]) {
     state.authTab = tab;
@@ -28,7 +28,8 @@ test('account screens use product language and registration explains the passwor
   assert.match(register, /name="first_name"[^>]*required/);
   assert.match(register, /aria-describedby="password-help"/);
   assert.match(register, /id="password-help"[^>]*>[^<]*10\s+символов[^<]*латинск[^<]*цифр[^<]*_/);
-  assert.match(register, /После регистрации войдите/);
+  assert.match(register, /После регистрации вход выполнится автоматически/);
+  assert.match(register, /рационы и покупки сохранятся/);
   state.session = {authenticated: true, id: 1, email: 'person@example.com'};
   assert.doesNotMatch(renderAuthView(state), /Django|cookie|localStorage/i);
 });
@@ -94,11 +95,8 @@ test('plan days contain enabled meals and matching slots', () => {
   assert.equal(slotFor(plan, 2, 'breakfast'), null);
 });
 
-test('guest dislike hides a card only from page-memory set', () => {
-  const state = {
-    feed: {results: [{id: 1}, {id: 2}, {id: 3}]},
-    guestHidden: new Set([1, 3]),
-  };
+test('guest feed displays exactly the server-filtered collection', () => {
+  const state = {session: {authenticated: false, id: 99}, feed: {results: [{id: 2}]}};
   assert.deepEqual(visibleFeedRecipes(state).map(({id}) => id), [2]);
 });
 
