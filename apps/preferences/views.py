@@ -22,6 +22,7 @@ from common.schema import (
     paginated_schema,
 )
 
+from .models import UserRecipeState
 from .selectors import favorite_recipes, feed_recipes
 from .serializers import (
     FavoriteRecipeSerializer,
@@ -130,6 +131,13 @@ def undo_swipe(request: Request) -> Response:
 
 @never_cache
 @extend_schema(
+    methods=["GET"],
+    parameters=[RECIPE_ID],
+    responses={200: RecipeStateSerializer, 403: SESSION_REQUIRED},
+    summary="Проверить состояние одной закладки",
+)
+@extend_schema(
+    methods=["PUT"],
     parameters=[RECIPE_ID],
     request=FavoriteSerializer,
     responses={
@@ -140,13 +148,15 @@ def undo_swipe(request: Request) -> Response:
     },
     summary="Установить состояние закладки",
 )
-@api_view(["PUT"])
+@api_view(["GET", "PUT"])
 def favorite(request: Request, recipe_id: int) -> Response:
+    user = authenticated_user(request)
+    if request.method == "GET":
+        state = UserRecipeState.objects.filter(user=user, recipe_id=recipe_id).first()
+        return Response(RecipeStateSerializer(state or UserRecipeState(recipe_id=recipe_id)).data)
     serializer = FavoriteSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    state = set_favorite(
-        authenticated_user(request), recipe_id, serializer.validated_data["is_favorite"]
-    )
+    state = set_favorite(user, recipe_id, serializer.validated_data["is_favorite"])
     return Response(RecipeStateSerializer(state).data)
 
 

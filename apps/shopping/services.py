@@ -1,6 +1,8 @@
 from collections import defaultdict
 from dataclasses import replace
 from hashlib import sha256
+from itertools import groupby
+from operator import itemgetter
 from typing import Literal
 
 from django.db.models import prefetch_related_objects
@@ -11,7 +13,14 @@ from apps.accounts.models import User
 from apps.planning.models import MealPlan
 from apps.planning.selectors import get_locked_plan_for_user
 
-from .calculation import PlannedLine, ShoppingItem, aggregate_shopping_items
+from .calculation import (
+    PlannedLine,
+    ShoppingItem,
+    ShoppingTotal,
+    aggregate_shopping_items,
+    shopping_items,
+    sum_plan_lines,
+)
 from .models import PurchasedIngredient
 
 ShoppingScope = int | Literal["all"]
@@ -92,23 +101,44 @@ def all_shopping_data(
     plans_query = MealPlan.objects.filter(user=user).order_by("pk")
     if lock:
         plans_query = plans_query.select_for_update()
-    plans = list(
-        plans_query.prefetch_related(
-            "slots__recipe__ingredient_lines__ingredient", "purchased_ingredients"
+    plan_ids = list(plans_query.values_list("pk", flat=True))
+    marks = {
+        (plan_id, ingredient_id): version
+        for plan_id, ingredient_id, version in PurchasedIngredient.objects.filter(
+            plan_id__in=plan_ids
+        ).values_list("plan_id", "ingredient_id", "quantity_version")
+    }
+    # Read only the fields used in the calculation. Lock the same plan rows,
+    # in the same order, before taking the ingredient and mark snapshots.
+    rows = (
+        MealPlan.objects.filter(pk__in=plan_ids, slots__recipe__ingredient_lines__isnull=False)
+        .order_by("pk")
+        .values_list(
+            "pk",
+            "slots__recipe__ingredient_lines__ingredient_id",
+            "slots__recipe__ingredient_lines__ingredient__name",
+            "slots__recipe__ingredient_lines__ingredient__unit",
+            "slots__recipe__ingredient_lines__quantity",
+            "slots__servings",
+            "slots__recipe__base_servings",
         )
     )
-    lines: list[PlannedLine] = []
+    totals: dict[int, ShoppingTotal] = {}
     contributions: dict[int, list[Contribution]] = defaultdict(list)
     incomplete: set[int] = set()
-    for plan in plans:
-        plan_lines = collect_plan_lines(plan)
-        lines.extend(plan_lines)
-        marks = {
-            mark.ingredient_id: mark.quantity_version for mark in plan.purchased_ingredients.all()
-        }
-        for item in aggregate_shopping_items(plan_lines):
-            contributions[item.ingredient_id].append((plan.id, item))
-            if marks.get(item.ingredient_id) != item.quantity_version:
+    for plan_id, plan_rows in groupby(rows.iterator(chunk_size=2000), key=itemgetter(0)):
+        plan_totals = sum_plan_lines(
+            PlannedLine(ingredient_id, name, unit, quantity, servings, base_servings)
+            for _, ingredient_id, name, unit, quantity, servings, base_servings in plan_rows
+        )
+        for ingredient_id, part in plan_totals.items():
+            total = totals.get(ingredient_id)
+            totals[ingredient_id] = (
+                replace(total, amount=total.amount + part.amount) if total is not None else part
+            )
+        for item in shopping_items(plan_totals):
+            contributions[item.ingredient_id].append((plan_id, item))
+            if marks.get((plan_id, item.ingredient_id)) != item.quantity_version:
                 incomplete.add(item.ingredient_id)
 
     items = [
@@ -121,7 +151,7 @@ def all_shopping_data(
                 ).encode()
             ).hexdigest(),
         )
-        for item in aggregate_shopping_items(lines)
+        for item in shopping_items(totals)
     ]
     return items, set(contributions) - incomplete, contributions
 
@@ -135,17 +165,25 @@ def set_all_purchased(
         raise NotFound
     if item.quantity_version != quantity_version:
         raise StaleShoppingQuantity
-    for plan_id, part in contributions[ingredient_id]:
-        if purchased:
-            PurchasedIngredient.objects.update_or_create(
-                plan_id=plan_id,
-                ingredient_id=ingredient_id,
-                defaults={"quantity_version": part.quantity_version},
-            )
-        else:
-            PurchasedIngredient.objects.filter(
-                plan_id=plan_id, ingredient_id=ingredient_id
-            ).delete()
+    parts = contributions[ingredient_id]
+    if purchased:
+        PurchasedIngredient.objects.bulk_create(
+            [
+                PurchasedIngredient(
+                    plan_id=plan_id,
+                    ingredient_id=ingredient_id,
+                    quantity_version=part.quantity_version,
+                )
+                for plan_id, part in parts
+            ],
+            update_conflicts=True,
+            update_fields=["quantity_version"],
+            unique_fields=["plan", "ingredient"],
+        )
+    else:
+        PurchasedIngredient.objects.filter(
+            plan_id__in=[plan_id for plan_id, _ in parts], ingredient_id=ingredient_id
+        ).delete()
 
 
 def clear_all_purchases(user: User) -> None:

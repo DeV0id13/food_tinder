@@ -48,7 +48,13 @@ class RecipeStateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = UserRecipeState
-        fields: tuple[str, ...] = ("recipe_id", "liked_at", "disliked_until", "is_favorite")
+        fields: tuple[str, ...] = (
+            "recipe_id",
+            "liked_at",
+            "disliked_until",
+            "is_favorite",
+            "favorited_at",
+        )
 
 
 class FavoriteRecipeSerializer(RecipeSummarySerializer):

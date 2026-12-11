@@ -46,6 +46,14 @@ export class NavigationController {
       this.settleConfirmation(false);
       this.app.plans.slotPicker = null;
       if (picker) this.app.plans.focusSlot(picker);
+      const opener = this.recipeOpener;
+      this.recipeOpener = null;
+      if (opener?.view === this.state.view && !this.state.checkingSession) {
+        const trigger = opener.trigger?.isConnected ? opener.trigger
+          : (opener.trigger?.id && this.browser?.document?.getElementById(opener.trigger.id))
+            || this.root.querySelector?.(`[data-action="recipe-detail"][data-recipe-id="${opener.id}"]`);
+        (trigger ?? this.root.querySelector?.('#main-content'))?.focus({preventScroll: true});
+      }
     });
   }
 
@@ -105,6 +113,8 @@ export class NavigationController {
     const viewVersion = this.app.requestVersions.get('view');
     const accepted = await new Promise((resolve) => {
       this.confirmation = resolve;
+      this.dialog.removeAttribute?.('aria-label');
+      this.dialog.setAttribute?.('aria-labelledby', 'dialog-title');
       this.dialog.innerHTML = renderConfirmation(message, actionLabel);
       this.dialog.showModal();
     });
@@ -265,6 +275,8 @@ export class NavigationController {
       destination, needsSavedPlan, draft: this.state.planDraft, session: this.app.account.sessionContext(),
     };
     this.dialog.innerHTML = renderNavigationDecision(needsSavedPlan);
+    this.dialog.removeAttribute?.('aria-label');
+    this.dialog.setAttribute?.('aria-labelledby', 'dialog-title');
     if (!this.dialog.open) this.dialog.showModal();
     else this.dialog.querySelector?.('[autofocus]')?.focus();
   }

@@ -29,6 +29,13 @@ class ShoppingItem:
     quantity_version: str = ""
 
 
+@dataclass(frozen=True)
+class ShoppingTotal:
+    name: str
+    unit: str
+    amount: Fraction
+
+
 def aggregate_shopping_items(lines: Iterable[PlannedLine]) -> list[ShoppingItem]:
     """Суммирует ``quantity × servings / base_servings`` по ingredient_id.
 
@@ -39,31 +46,36 @@ def aggregate_shopping_items(lines: Iterable[PlannedLine]) -> list[ShoppingItem]
     дроби: изменение количества не теряется при совпадении округлённого числа.
     Результат отсортирован по ingredient_id.
     """
-    sums: dict[int, Fraction] = defaultdict(Fraction)
-    meta: dict[int, tuple[str, str]] = {}
+    return shopping_items(sum_plan_lines(lines))
 
+
+def sum_plan_lines(lines: Iterable[PlannedLine]) -> dict[int, ShoppingTotal]:
+    totals: dict[int, Fraction] = defaultdict(Fraction)
+    meta: dict[int, tuple[str, str]] = {}
     for line in lines:
         if line.servings <= 0 or line.base_servings <= 0:
             raise ValueError("servings and base_servings must be positive.")
         if not line.quantity.is_finite() or line.quantity <= 0:
             raise ValueError("quantity must be a positive finite Decimal.")
-        sums[line.ingredient_id] += Fraction(line.quantity) * line.servings / line.base_servings
+        totals[line.ingredient_id] += Fraction(line.quantity) * line.servings / line.base_servings
         meta.setdefault(line.ingredient_id, (line.name, line.unit))
+    return {
+        ingredient_id: ShoppingTotal(*meta[ingredient_id], amount)
+        for ingredient_id, amount in totals.items()
+    }
 
-    items = []
-    for ingredient_id in sorted(sums):
-        name, unit = meta[ingredient_id]
-        total = sums[ingredient_id]
-        items.append(
-            ShoppingItem(
-                ingredient_id=ingredient_id,
-                name=name,
-                unit=unit,
-                quantity=_round_up(total),
-                quantity_version=sha256(f"{unit}:{total}".encode()).hexdigest(),
-            )
+
+def shopping_items(totals: dict[int, ShoppingTotal]) -> list[ShoppingItem]:
+    return [
+        ShoppingItem(
+            ingredient_id=ingredient_id,
+            name=total.name,
+            unit=total.unit,
+            quantity=_round_up(total.amount),
+            quantity_version=sha256(f"{total.unit}:{total.amount}".encode()).hexdigest(),
         )
-    return items
+        for ingredient_id, total in sorted(totals.items())
+    ]
 
 
 def _round_up(value: Fraction) -> Decimal:

@@ -37,6 +37,20 @@ class TestPreferencesAPI:
             password=PASSWORD,
         )
 
+    def test_bookmark_snapshot_is_owner_scoped_and_has_the_saved_date(self):
+        recipe = self.create_recipe()
+        url = f"{BASE}favorites/{recipe.pk}/"
+        self.client.force_login(self.create_user())
+        assert self.client.get(url).json()["is_favorite"] is False
+        written = self.client.put(url, {"is_favorite": True}, format="json").json()
+        assert written["favorited_at"]
+        assert self.client.get(url).json() == written
+
+        self.client.force_login(self.create_user("other@example.com"))
+        other = self.client.get(url).json()
+        assert other["is_favorite"] is False
+        assert other["favorited_at"] is None
+
     def create_recipe(self, *, number=1, is_active=True):
         return Recipe.objects.create(
             slug=f"recipe-{number}",

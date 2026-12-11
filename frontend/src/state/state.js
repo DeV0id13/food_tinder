@@ -20,6 +20,7 @@ export function createInitialState() {
     view: 'feed',
     session: {authenticated: false, id: null, email: null},
     sessionKnown: false,
+    checkingSession: false,
     feed: null,
     feedStatus: 'idle',
     catalog: null,
@@ -35,6 +36,7 @@ export function createInitialState() {
     plansError: null,
     planMode: 'list',
     planDraft: null,
+    planConflict: null,
     restoredDraft: false,
     draftStorageUnavailable: false,
     activePlanId: null,
@@ -50,6 +52,8 @@ export function createInitialState() {
     authTab: 'login',
     authNotice: null,
     registeredEmail: '',
+    accountForms: {},
+    accountErrorForm: null,
     account: null,
     accountStatus: 'idle',
   };
@@ -63,6 +67,10 @@ export function clearPrivateState(state) {
   state.lastSwipe = null;
   state.account = null;
   state.accountStatus = 'idle';
+  state.accountForms = {};
+  state.accountErrorForm = null;
+  state.authTab = 'login';
+  state.registeredEmail = '';
   state.favoriteFilters.offset = 0;
   state.favorites = null;
   state.favoritesStatus = 'idle';
@@ -72,6 +80,7 @@ export function clearPrivateState(state) {
   state.plansError = null;
   state.planMode = 'list';
   state.planDraft = null;
+  state.planConflict = null;
   state.restoredDraft = false;
   state.draftStorageUnavailable = false;
   state.activePlanId = null;

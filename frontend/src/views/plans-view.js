@@ -18,14 +18,15 @@ function slotCard(state, dayIndex, meal) {
   return `<section class="slot-card ${slot ? 'slot-filled' : ''}" aria-labelledby="${mealId} plan-day-${dayIndex}" data-transfer-target ${target}>
     <h4 class="slot-heading" id="${mealId}">${escapeHtml(meal.label)}</h4>
     ${slot ? `<div class="slot-recipe">
-      <div class="slot-photo-wrap">${picture({image_url: slot.recipe_image_url}, 'slot-photo', true, '')}</div>
-      <div><strong>${renderUnbrokenTitle(slot.recipe_title)}</strong><p>Порций: ${slot.servings}</p></div>
+      ${slot.recipe_image_url ? `<div class="slot-photo-wrap">${picture({image_url: slot.recipe_image_url}, 'slot-photo', true, '')}</div>` : ''}
+      <div><button id="recipe-${mealId}" type="button" class="plan-recipe-title" data-action="recipe-detail"
+        data-recipe-id="${slot.recipe_id}" aria-haspopup="dialog">${renderUnbrokenTitle(slot.recipe_title)}</button><p>Порций: ${slot.servings}</p></div>
       ${transferHandle(`${target} data-recipe-id="${slot.recipe_id}"`, slot.recipe_title, 'Переместить или обменять', state.busy)}
     </div>` : '<p class="slot-empty-instruction muted">Перетащите блюдо сюда или нажмите «Выбрать блюдо».</p>'}
-    <div class="slot-actions">
-      <button id="pick-${mealId}" class="button button-small button-secondary" data-action="pick-slot" ${target} ${disabled}
+    <div class="slot-actions${slot ? ' slot-actions-secondary' : ''}">
+      <button id="pick-${mealId}" class="${slot ? 'text-button' : 'button button-small button-secondary'}" data-action="pick-slot" ${target} ${disabled}
         aria-haspopup="dialog" aria-describedby="${mealId} plan-day-${dayIndex}">${slot ? 'Изменить блюдо' : 'Выбрать блюдо'}</button>
-      ${slot ? `<button class="button button-small button-ghost" data-action="delete-slot" ${target} ${disabled}
+      ${slot ? `<button class="text-button slot-delete" data-action="delete-slot" ${target} ${disabled}
         aria-describedby="${mealId} plan-day-${dayIndex}">Удалить</button>` : ''}
       <button type="button" class="button button-small button-secondary" data-action="place-transfer" data-transfer-place
         aria-describedby="${mealId} plan-day-${dayIndex}" hidden>Выбрать слот</button>
@@ -80,6 +81,28 @@ function allDayMealChoice(plan, {id, label}) {
     <span>${label}${mixed ? '<small class="meal-partial">Часть дней</small>' : ''}</span></label>`;
 }
 
+function dayNavigation(days) {
+  if (days.length < 2) return '';
+  return `<nav id="plan-days" class="plan-day-nav" aria-label="Дни рациона" tabindex="-1">${days.map((day) => {
+    const filled = day.meals.filter(({slot}) => slot).length;
+    const date = DAY_FORMAT.format(day.date);
+    return `<a href="#plan-day-${day.dayIndex}" data-action="jump-plan-day" data-day-index="${day.dayIndex}"
+      aria-label="${escapeAttr(date)}, заполнено ${filled} из ${day.meals.length}" title="${escapeAttr(date)}">
+      <b>${day.date.getUTCDate()}</b><small>${filled}/${day.meals.length}</small></a>`;
+  }).join('')}</nav>`;
+}
+
+export function renderServerPlan(plan) {
+  return `<h3>${renderUnbrokenTitle(planTitle(plan))}</h3>
+    <p class="muted">${escapeHtml(planRange(plan))}</p>
+    ${buildPlanDays(plan).map((day) => `<section class="server-plan-day">
+      <h4>${escapeHtml(DAY_FORMAT.format(day.date))}</h4>
+      ${day.meals.length ? `<ul>${day.meals.map(({slot, label}) => `<li><b>${escapeHtml(label)}</b>
+        ${slot ? `${renderUnbrokenTitle(slot.recipe_title)} <span>Порций: ${slot.servings}</span>` : '<span>Блюдо не выбрано</span>'}</li>`).join('')}</ul>`
+        : '<p>Нет приёмов пищи.</p>'}
+    </section>`).join('')}`;
+}
+
 function planEditor(state, library) {
   const {plan, duplicate, omitted, dirty} = state.planDraft;
   const disabled = state.busy ? 'disabled' : '';
@@ -90,6 +113,8 @@ function planEditor(state, library) {
       <h1 tabindex="-1" id="plan-editor-title">${plan.id ? 'Редактировать рацион' : duplicate ? 'Копия рациона' : 'Новый рацион'}</h1>
     </header>
     ${state.restoredDraft ? '<p class="inline-notice" role="status">Восстановлен несохранённый черновик.</p>' : ''}
+    ${state.planConflict === plan.id && plan.id ? `<p class="inline-notice">Сохранённая версия изменилась. Ваши правки остались в черновике.
+      <button class="text-button" type="button" data-action="view-server-plan" aria-haspopup="dialog">Посмотреть сохранённую версию</button></p>` : ''}
     <p class="inline-notice" data-draft-storage-warning role="status" ${state.draftStorageUnavailable ? '' : 'hidden'}>Хранилище вкладки недоступно. Сохраните рацион перед обновлением страницы.</p>
     <div class="editor-toolbar" data-editor-toolbar>
       <p class="draft-status" data-draft-status tabindex="-1" role="status">${draftStatus(state)}</p>
@@ -105,6 +130,7 @@ function planEditor(state, library) {
         <button class="text-button" data-action="cancel-transfer" hidden>Отменить выбор</button>
         <button class="text-button" data-action="undo-transfer" hidden>Отменить перестановку</button>
       </div>
+      ${dayNavigation(dates)}
     </div>
     <div class="plan-workspace">
       <div class="plan-settings">
@@ -126,6 +152,7 @@ function planEditor(state, library) {
               ${MEALS.map((meal) => allDayMealChoice(plan, meal)).join('')}
             </div></fieldset>
           </fieldset>
+        </form>
           <section class="plan-auto-fill" aria-labelledby="auto-fill-title">
             <h3 id="auto-fill-title">Автоматически подобрать блюда</h3>
             <p class="muted">Выберите период и приёмы пищи для каждого дня, затем укажите количество человек. Мы заполним меню блюдами из избранного без частых повторов.</p>
@@ -140,7 +167,6 @@ function planEditor(state, library) {
             <p class="muted" role="status" aria-live="polite">${escapeHtml(state.planDraft.generationNotice || 'Все изменения останутся черновиком до нажатия «Сохранить рацион».')}</p>
           </section>
           ${omitted ? `<p class="inline-notice">Пропущено блюд · ${omitted}. Для копии доступны опубликованные рецепты из избранного, подходящие для этого приёма пищи.</p>` : ''}
-        </form>
       </div>
       ${renderPlanLibrary(state, library)}
       <section class="active-plan" aria-labelledby="plan-menu-title">
@@ -151,7 +177,8 @@ function planEditor(state, library) {
         ${dates.map((day) => {
           const isToday = day.date.toISOString().slice(0, 10) === today;
           return `<section class="plan-day${isToday ? ' is-today' : ''}">
-          <header class="plan-day-title"><h3 id="plan-day-${day.dayIndex}">${escapeHtml(DAY_FORMAT.format(day.date))}</h3>
+          <header class="plan-day-title"><h3 id="plan-day-${day.dayIndex}" tabindex="-1">${escapeHtml(DAY_FORMAT.format(day.date))}</h3>
+            ${dates.length > 1 ? '<a href="#plan-days" data-action="jump-plan-day" class="text-button day-nav-return">К списку дней</a>' : ''}
             ${isToday ? '<span class="day-today" aria-current="date">Сегодня</span>' : ''}</header>
           <fieldset class="plan-day-meals" ${disabled}>
             <legend>Приёмы пищи · ${day.meals.length} из 4</legend>

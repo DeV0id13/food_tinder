@@ -172,17 +172,18 @@ test('shopping checklist groups known ingredients, uses a fallback and labels pu
   assert.match(html, /<progress[^>]+value="1" max="2"/);
   state.hidePurchased = true;
   const filtered = renderShell(state);
-  assert.doesNotMatch(filtered, /Куплено: Рис/);
+  assert.match(filtered, /<li class="is-purchased" hidden>[\s\S]*?Куплено: Рис/);
   assert.match(filtered, /Куплено 1 из 2/);
 });
 
 test('shopping categories match ingredient words, including yogurt and cucumbers', () => {
-  const groups = groupShoppingItems(['Греческий йогурт', 'Огурец', 'Молотая корица', 'Сладкий перец', 'Филе судака', 'Томатный соус'].map((name) => ({name})));
+  const groups = groupShoppingItems(['Греческий йогурт', 'Огурец', 'Молотая корица', 'Сладкий перец', 'Филе судака',
+    'Томатный соус', 'Кокосовое молоко', 'Молоко', 'Сливки кокосовые'].map((name) => ({name})));
   assert.deepEqual(groups.map(([label, items]) => [label, items.map(({name}) => name)]), [
     ['Овощи и фрукты', ['Огурец', 'Сладкий перец']],
     ['Мясо и рыба', ['Филе судака']],
-    ['Молочные продукты и яйца', ['Греческий йогурт']],
-    ['Бакалея', ['Молотая корица', 'Томатный соус']],
+    ['Молочные продукты и яйца', ['Греческий йогурт', 'Молоко']],
+    ['Бакалея', ['Молотая корица', 'Томатный соус', 'Кокосовое молоко', 'Сливки кокосовые']],
   ]);
 });
 
@@ -247,19 +248,19 @@ test('recipe detail displays whole ingredients without altering their raw values
   assert.deepEqual(recipe, original);
 });
 
-test('shopping quantities use kg/l and round upward at the requested precision', () => {
+test('shopping quantities change units without changing the displayed amount', () => {
   for (const [value, unit, expected] of [
-    ['1254', 'g', '1,3 кг'], ['874', 'ml', '0,88 л'], ['456', 'g', '0,46 кг'],
-    ['1000', 'g', '1 кг'], ['1001', 'ml', '1,1 л'], ['999', 'g', '1 кг'],
-    ['990', 'g', '0,99 кг'], ['900', 'ml', '0,9 л'], ['1', 'g', '0,01 кг'],
-    ['0', 'g', '0 кг'], ['2.333', 'pcs', '3 шт.'], ['1254', 'pcs', '1254 шт.'],
-    ['15.25', 'ml', '0,02 л'], ['3520', 'g', '3,6 кг'],
+    ['1254', 'g', '1,254 кг'], ['874', 'ml', '874 мл'], ['456', 'g', '456 г'],
+    ['1000', 'g', '1 кг'], ['1001', 'ml', '1,001 л'], ['999', 'g', '999 г'],
+    ['990', 'g', '990 г'], ['900', 'ml', '900 мл'], ['1', 'g', '1 г'],
+    ['0', 'g', '0 г'], ['2.333', 'pcs', '2,333 шт.'], ['1254', 'pcs', '1254 шт.'],
+    ['15.25', 'ml', '15,25 мл'], ['3520', 'g', '3,52 кг'],
   ]) {
     assert.equal(formatShoppingQuantity(value, unit), expected);
   }
 });
 
-test('shopping view rounds older fractional API data too and keeps checkboxes intact', () => {
+test('shopping view shows fractional quantities directly and keeps checkboxes intact', () => {
   const state = createInitialState();
   Object.assign(state, {
     initialLoading: false, view: 'shopping',
@@ -272,8 +273,8 @@ test('shopping view rounds older fractional API data too and keeps checkboxes in
     ]},
   });
   const html = renderShell(state);
-  assert.match(html, /title="16 мл">0,02 л<\/b>/);
-  assert.match(html, /3 шт\./);
+  assert.match(html, />15,25 мл<\/b>/);
+  assert.match(html, /2,333 шт\./);
   assert.match(html, /Куплено 1 из 2/);
 });
 

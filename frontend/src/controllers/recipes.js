@@ -1,10 +1,11 @@
-import {renderRecipeDetail} from '../components/recipe-card.js';
+import {renderRecipeDetail, renderRecipeDialog} from '../components/recipe-card.js';
 import {CATALOG_PAGE_SIZES} from '../constants.js';
 import {hasWorkspace, setFavorites} from '../state/state.js';
 import {renderStatus} from '../utils/dom.js';
 import {UNDO_WINDOW_MS} from '../utils/swipe-notice.js';
 import {favoritePage, favoriteSearchCount, renderFavoriteResults} from '../views/favorites-view.js';
 import {catalogSearchCount, renderCatalogResults} from '../views/recipes-view.js';
+import {renderLibraryResults} from '../views/plan-library.js';
 
 export class RecipesController {
   constructor(app) {
@@ -16,7 +17,16 @@ export class RecipesController {
     this.swipeTimer = null;
     this.catalogTimer = null;
     this.catalogAbort = null;
-    this.browser?.document?.addEventListener('visibilitychange', () => this.updateSwipeNotice());
+    this.detailRecipe = null;
+    this.favoriteChanges = new Map();
+    this.favoriteReadChanges = null;
+    this.pendingFavoriteChecks = new Set();
+    this.browser?.document?.addEventListener('visibilitychange', () => {
+      this.updateSwipeNotice();
+      if (!this.browser.document.hidden) {
+        for (const id of [...this.pendingFavoriteChecks]) this.finishFavoriteCheck(id);
+      }
+    });
   }
 
   clearSwipeNotice() {
@@ -118,15 +128,17 @@ export class RecipesController {
     }
   }
 
-  async loadCatalog({animate = false} = {}) {
+  async loadCatalog({animate = false, background = false} = {}) {
     this.invalidateCatalog();
     const abort = new AbortController();
     this.catalogAbort = abort;
     const request = this.app.beginRequest('catalog');
     const current = () => !abort.signal.aborted && this.app.isCurrentRequest('catalog', request);
     const state = this.state;
-    state.catalogStatus = 'loading';
-    this.paintCatalog();
+    if (!background) {
+      state.catalogStatus = 'loading';
+      this.paintCatalog();
+    }
     try {
       const page = await this.app.api.getRecipes({
         query: state.catalogQuery.trim(), meal: state.catalogMeal, maxTime: state.catalogMaxTime,
@@ -137,17 +149,18 @@ export class RecipesController {
       if (state.catalogPageSize !== 'all' && !page.results.length && state.catalogOffset >= page.count && state.catalogOffset) {
         state.catalogOffset = Math.floor(Math.max(0, page.count - 1) / state.catalogPageSize) * state.catalogPageSize;
         this.app.navigation.writeRoute(true);
-        return this.loadCatalog({animate});
+        return this.loadCatalog({animate, background});
       }
       state.catalog = page;
       state.catalogStatus = 'ready';
     } catch (error) {
       if (!current()) return;
+      if (background && error?.details?.code !== 'session_changed') return;
       state.catalogStatus = 'error';
       if (error?.details?.code === 'session_changed') await this.app.handleError(error, current);
     }
     if (current()) {
-      this.paintCatalog();
+      this.paintCatalogPreservingBookmark();
       if (animate && this.state.view === 'recipes' && state.catalogStatus === 'ready') {
         this.app.motion.page('catalog');
       }
@@ -158,18 +171,27 @@ export class RecipesController {
     if (!hasWorkspace(this.state.session)) return;
     const request = this.app.beginRequest('favorites');
     const current = () => this.app.isCurrentRequest('favorites', request);
+    const changes = new Map();
+    this.favoriteReadChanges = changes;
     this.state.favoritesStatus = 'loading';
     if (shouldRender) this.app.render();
     try {
       const favorites = await this.app.api.getFavorites();
       if (!current()) return;
-      setFavorites(this.state, favorites);
+      const merged = new Map(favorites.map((recipe) => [recipe.id, recipe]));
+      for (const [id, recipe] of changes) {
+        if (recipe) merged.set(id, recipe);
+        else merged.delete(id);
+      }
+      setFavorites(this.state, [...merged.values()]);
       this.state.favoritesStatus = 'ready';
       this.normalizeFavoritePage();
     } catch (error) {
       if (!current()) return;
       this.state.favoritesStatus = 'error';
       await this.app.handleError(error, current);
+    } finally {
+      if (this.favoriteReadChanges === changes) this.favoriteReadChanges = null;
     }
     if (shouldRender && current()) this.app.render();
   }
@@ -218,15 +240,24 @@ export class RecipesController {
     if (!hasWorkspace(this.state.session)) return this.app.account.retrySession();
     let succeeded = false;
     await this.app.runMutation(`recipe-${recipeId}`, async () => {
+      const started = this.app.now();
       const result = await this.app.api.swipe(recipeId, action);
       if (!this.app.account.isCurrentSession(context)) return;
-      const message = action === 'like' ? 'Добавлено в избранное' : 'Скрыто до завтра';
+      const until = result?.disliked_until
+        ? new Intl.DateTimeFormat('ru', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'})
+          .format(new Date(result.disliked_until))
+        : 'следующей полуночи UTC';
+      const message = action === 'like' ? 'Добавлено в избранное' : `Скрыто до ${until}`;
       const remaining = result?.undo_remaining_ms ?? UNDO_WINDOW_MS;
-      const deadline = this.app.now() + Math.min(UNDO_WINDOW_MS, remaining);
+      // The server started its clock during this request. Using the local send
+      // time as the lower bound also covers response delay, without clock sync.
+      const deadline = started + Math.min(UNDO_WINDOW_MS, remaining);
       const outgoing = this.app.motion.leaveFeed(recipeId, action);
       if (outgoing) await outgoing.finished.catch(() => {});
       if (!this.app.account.isCurrentSession(context)) return;
-      this.state.lastSwipe = result?.undo_token ? {recipeId, token: result.undo_token, message, deadline} : null;
+      this.state.lastSwipe = result?.undo_token && deadline > this.app.now()
+        ? {recipeId, token: result.undo_token, message, deadline} : null;
+      if (action === 'like') this.confirmFavorite(result, recipeId, true);
       if (this.state.feed) {
         const previous = this.state.feed;
         const results = previous.results.filter(({id}) => id !== recipeId);
@@ -236,13 +267,11 @@ export class RecipesController {
       succeeded = true;
       if (!this.state.lastSwipe) this.app.toast(message);
     });
+    this.finishFavoriteCheck(recipeId);
     if (!succeeded || !this.app.account.isCurrentSession(context)) return;
     const entered = this.app.motion.enterFeed(recipeId);
     this.focusUndo();
-    await Promise.all([
-      this.loadFeed(false),
-      action === 'like' ? this.loadFavorites(false) : undefined,
-    ]);
+    await this.loadFeed(false);
     if (this.app.account.isCurrentSession(context) && !this.state.busy && this.state.view === 'feed') {
       const focusedUndo = this.browser?.document?.activeElement?.dataset?.action === 'undo-swipe';
       this.app.render();
@@ -267,18 +296,24 @@ export class RecipesController {
     await this.app.runMutation('undo-swipe', async () => {
       let message = 'Действие отменено';
       try {
-        await this.app.api.undoSwipe(swipe.token);
+        const result = await this.app.api.undoSwipe(swipe.token);
+        if (!this.app.account.isCurrentSession(context)) return;
+        if (result?.is_favorite !== undefined) this.confirmFavorite(result, swipe.recipeId, result.is_favorite);
       } catch (error) {
         if (error.status !== 409) throw error;
         message = 'Это действие уже нельзя отменить';
       }
       if (!this.app.account.isCurrentSession(context)) return;
       this.clearSwipeNotice();
-      await Promise.all([this.loadFeed(false), this.loadFavorites(false)]);
+      await Promise.all([
+        this.loadFeed(false),
+        message === 'Действие отменено' ? undefined : this.loadFavorites(false),
+      ]);
       if (!this.app.account.isCurrentSession(context)) return;
       this.app.toast(message);
       completed = true;
     });
+    this.finishFavoriteCheck(swipe.recipeId);
     if (completed && this.app.account.isCurrentSession(context)) this.focusFeedRecipe();
   }
 
@@ -294,16 +329,144 @@ export class RecipesController {
       && this.state.catalogFavoritesOnly && this.state.catalog?.results.some(({id}) => id === recipeId));
   }
 
-  syncDetailFavorite() {
-    const button = this.dialog.open && this.dialog.querySelector?.('.detail-intro [data-action="toggle-favorite"]');
-    if (!button?.dataset?.recipeId) return;
+  resetFavorites() {
+    this.favoriteChanges.clear();
+    this.favoriteReadChanges = null;
+    this.pendingFavoriteChecks.clear();
+    this.detailRecipe = null;
+  }
+
+  knownRecipe(id) {
+    return this.state.favorites?.find((recipe) => recipe.id === id)
+      ?? this.state.feed?.results.find((recipe) => recipe.id === id)
+      ?? this.state.catalog?.results.find((recipe) => recipe.id === id)
+      ?? (this.detailRecipe?.id === id ? this.detailRecipe : null);
+  }
+
+  confirmFavorite(result, id, desired) {
+    this.app.beginRequest(`favorite-${id}`);
+    const change = {id, selected: result?.is_favorite ?? desired, date: result?.favorited_at ?? null};
+    this.receiveFavorite(change);
+    this.app.account.publish({type: 'favorite', owner: this.state.session.id, id});
+  }
+
+  async checkFavorite(id) {
+    if (!Number.isInteger(id) || id < 1) return;
+    if (this.state.busy === `recipe-${id}` || (this.state.busy === 'undo-swipe' && this.state.lastSwipe?.recipeId === id)) {
+      this.pendingFavoriteChecks.add(id);
+      return;
+    }
+    const key = `favorite-${id}`;
+    const request = this.app.beginRequest(key);
+    const current = () => this.app.isCurrentRequest(key, request);
+    try {
+      const result = await this.app.api.getFavorite(id);
+      if (current()) this.receiveFavorite({id, selected: result.is_favorite, date: result.favorited_at});
+    } catch (error) {
+      if (!current()) return;
+      if (error?.details?.code === 'session_changed') await this.app.handleError(error, current);
+      else this.pendingFavoriteChecks.add(id);
+    }
+  }
+
+  finishFavoriteCheck(id) {
+    if (this.pendingFavoriteChecks.delete(id)) this.checkFavorite(id);
+  }
+
+  async receiveFavorite(change) {
+    const {id, selected, date} = change;
+    if (!Number.isInteger(id) || typeof selected !== 'boolean') return;
+    this.favoriteChanges.set(id, change);
+    const context = this.app.account.sessionContext();
+    const current = () => this.app.account.isCurrentSession(context) && this.favoriteChanges.get(id) === change;
+    const known = this.knownRecipe(id);
+    if (selected) this.state.favoriteIds.add(id);
+    else this.state.favoriteIds.delete(id);
+    this.applyFavorite(id, selected && known ? {...known, favorited_at: date} : null, selected);
+    if (selected && !known) {
+      try {
+        const recipe = await this.app.api.getRecipe(id);
+        if (current()) this.applyFavorite(id, {...recipe, favorited_at: date}, true);
+      } catch (error) {
+        if (current() && error?.details?.code === 'session_changed') await this.app.handleError(error, current);
+      }
+    }
+    if (current()) this.favoriteChanges.delete(id);
+  }
+
+  applyFavorite(id, recipe, selected) {
+    const state = this.state;
+    if (!selected || recipe) {
+      this.favoriteReadChanges?.set(id, recipe);
+      if (state.favorites) {
+        const favorites = state.favorites.filter((entry) => entry.id !== id);
+        if (recipe) favorites.push(recipe);
+        state.favorites = favorites;
+      }
+    }
+    this.paintFavorites();
+    const library = this.root.querySelector?.('[data-library-results]');
+    if (library) {
+      this.app.plans.transfer.cancel();
+      const focused = this.browser?.document?.activeElement;
+      const focusedId = library.contains(focused) ? focused.id : null;
+      library.innerHTML = renderLibraryResults(state, this.app.plans.libraryQuery);
+      if (focusedId) (this.browser.document.getElementById(focusedId)
+        ?? this.root.querySelector('[data-library-search]'))?.focus({preventScroll: true});
+    }
+    if (state.view === 'recipes' && state.catalogFavoritesOnly && state.catalog && (!selected || recipe)) {
+      if (!selected && state.catalog.results.some((entry) => entry.id === id)) {
+        state.catalog = {...state.catalog, count: state.catalog.count - 1,
+          results: state.catalog.results.filter((entry) => entry.id !== id)};
+        this.paintCatalogPreservingBookmark();
+      }
+      this.loadCatalog({background: true});
+    }
+  }
+
+  paintCatalogPreservingBookmark() {
+    const active = this.browser?.document?.activeElement;
+    const id = active?.dataset?.action === 'toggle-favorite' ? active.dataset.recipeId : null;
+    this.paintCatalog();
+    this.restoreBookmarkFocus(id, 'catalog');
+  }
+
+  restoreBookmarkFocus(id, section) {
+    if (!id) return;
+    const button = this.root.querySelector?.(`[data-action="toggle-favorite"][data-recipe-id="${id}"]`);
+    (button ?? this.root.querySelector?.(`[data-${section}-results]`))?.focus({preventScroll: true});
+  }
+
+  paintFavorites() {
+    if (this.state.view === 'favorites' && this.state.favoritesStatus === 'ready') {
+      this.normalizeFavoritePage();
+      if (!this.root.querySelector?.('[data-favorites-results]')) return this.app.render();
+      const active = this.browser?.document?.activeElement;
+      this.updateFavoriteResults({reset: false});
+      if (active?.dataset?.action === 'toggle-favorite') {
+        this.restoreBookmarkFocus(active.dataset.recipeId, 'favorites');
+      }
+    } else {
+      for (const button of this.root.querySelectorAll?.('[data-action="toggle-favorite"]') ?? []) {
+        this.syncBookmark(button);
+      }
+    }
+    this.syncDetailFavorite();
+  }
+
+  syncBookmark(button) {
     const selected = Boolean(this.isFavoriteRecipe(Number(button.dataset.recipeId)));
     const label = selected ? 'Убрать из избранного' : 'Добавить в избранное';
     button.setAttribute('aria-pressed', String(selected));
     button.setAttribute('aria-label', label);
     button.title = label;
-    button.disabled = Boolean(this.state.busy || (hasWorkspace(this.state.session)
-      && this.state.favoritesStatus === 'loading'));
+    button.setAttribute('aria-disabled', String(Boolean(this.state.busy)));
+  }
+
+  syncDetailFavorite() {
+    const button = this.dialog.open && this.dialog.querySelector?.('.detail-intro [data-action="toggle-favorite"]');
+    if (!button?.dataset?.recipeId) return;
+    this.syncBookmark(button);
   }
 
   async toggleFavorite(recipeId, {desired} = {}) {
@@ -316,22 +479,16 @@ export class RecipesController {
     const view = this.state.view;
     let succeeded = false;
     await this.app.runMutation(`recipe-${recipeId}`, async () => {
-      await this.app.api.setFavorite(recipeId, shouldFavorite);
+      const result = await this.app.api.setFavorite(recipeId, shouldFavorite);
       if (!this.app.account.isCurrentSession(context)) return;
       if (this.state.lastSwipe?.recipeId === recipeId) this.clearSwipeNotice();
-      if (!shouldFavorite && this.state.favoritesStatus === 'ready') {
-        this.app.beginRequest('favorites');
-        setFavorites(this.state, this.state.favorites.filter(({id}) => id !== recipeId));
-        this.normalizeFavoritePage();
-      } else {
-        await this.loadFavorites(false);
-      }
-      if (this.state.view === 'recipes' && this.state.catalogFavoritesOnly) await this.loadCatalog();
+      this.confirmFavorite(result, recipeId, shouldFavorite);
       if (this.app.account.isCurrentSession(context)) {
         succeeded = true;
         this.app.toast(shouldFavorite ? 'Добавлено в избранное' : 'Удалено из избранного');
       }
-    });
+    }, () => this.paintFavorites());
+    this.finishFavoriteCheck(recipeId);
     if (this.app.account.isCurrentSession(context) && this.state.view === view) {
       if (succeeded) this.app.motion.favorite(recipeId, shouldFavorite);
       const button = this.dialog.open && this.dialog.querySelector?.('.detail-intro [data-action="toggle-favorite"]');
@@ -343,26 +500,34 @@ export class RecipesController {
     }
   }
 
-  async openRecipeDetail(recipeId) {
+  async openRecipeDetail(recipeId, trigger) {
     this.app.plans.slotPicker = null;
     const request = this.app.beginRequest('recipe-detail');
     const current = () => this.dialog.open
       && this.app.isCurrentRequest('recipe-detail', request);
-    this.dialog.innerHTML = renderStatus({kind: 'loading', title: 'Загружаем рецепт'});
+    this.detailRecipe = null;
+    this.app.navigation.recipeOpener = {id: recipeId, trigger, view: this.state.view};
+    this.dialog.setAttribute?.('aria-label', 'Рецепт');
+    this.dialog.removeAttribute?.('aria-labelledby');
+    this.dialog.innerHTML = renderRecipeDialog();
+    const body = this.dialog.querySelector?.('[data-recipe-dialog-body]') ?? this.dialog;
+    body.innerHTML = renderStatus({kind: 'loading', title: 'Загружаем рецепт'});
     if (!this.dialog.open) this.dialog.showModal();
+    this.dialog.querySelector?.('[data-action="close-dialog"]')?.focus();
     try {
       const recipe = await this.app.api.getRecipe(recipeId);
       if (current()) {
-        this.dialog.innerHTML = renderRecipeDetail(recipe, {isFavorite: Boolean(this.isFavoriteRecipe(recipeId)),
+        this.detailRecipe = recipe;
+        body.innerHTML = renderRecipeDetail(recipe, {isFavorite: Boolean(this.isFavoriteRecipe(recipeId)),
           busy: Boolean(this.state.busy)});
+        this.dialog.setAttribute?.('aria-labelledby', 'dialog-title');
         this.syncDetailFavorite();
       }
     } catch (error) {
       if (!current()) return;
-      await this.app.handleError(error, () => current() && this.app.account.isCurrentSession(request.session));
+      if (error?.details?.code === 'session_changed') await this.app.handleError(error, current);
       if (!current()) return;
-      this.dialog.innerHTML = `${renderStatus({kind: 'error', title: 'Рецепт не загрузился', text: 'Закройте окно и попробуйте снова.'})}<button class="button button-secondary" data-action="close-dialog">Закрыть</button>`;
-      this.app.render();
+      body.innerHTML = renderStatus({kind: 'error', title: 'Рецепт не загрузился', text: 'Закройте окно и попробуйте снова.'});
     }
   }
 }

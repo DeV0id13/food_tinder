@@ -112,6 +112,10 @@ export class RealApi {
     });
   }
 
+  getFavorite(recipeId) {
+    return this.client.request(`preferences/favorites/${recipeId}/`);
+  }
+
   getFavorites() {
     return this.collectAll('preferences/favorites/');
   }

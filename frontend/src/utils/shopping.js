@@ -26,7 +26,11 @@ export function groupShoppingItems(items) {
     // Prepared sauces, oils and spice mixtures are pantry items even if their
     // names mention vegetables or dairy (tomato sauce, garlic powder, etc.).
     const prepared = /(?:^| )(?:соус|песто|кетчуп|майонез|уксус|сушен\p{L}*|молот\p{L}*|порошок|масло подсолнеч|масло оливков|подсолнечн\p{L}* масло|оливков\p{L}* масло)(?: |$)/u.test(name);
-    const group = prepared ? GROUPS[3] : GROUPS.find(([, patterns]) => patterns.some((pattern) => pattern.test(name)));
+    const plantMilk = /\b(?:plant milk|oat milk|soy milk)\b/u.test(name)
+      || /(?:^| )(?:кокосов|овсян|соев|миндальн|рисов|горохов|растительн)\p{L}* (?:молок|сливк|напит)/u.test(name)
+      || /(?:^| )(?:молок|сливк)\p{L}* (?:кокосов|овсян|соев|миндальн|рисов|растительн)/u.test(name);
+    const group = prepared || plantMilk ? GROUPS[3]
+      : GROUPS.find(([, patterns]) => patterns.some((pattern) => pattern.test(name)));
     buckets.get(group?.[0] ?? 'Прочее').push(item);
   }
   return [...buckets].filter(([, entries]) => entries.length);

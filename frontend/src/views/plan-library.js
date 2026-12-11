@@ -21,7 +21,9 @@ export function renderLibraryResults(state, query) {
   }
   return recipes.map((recipe) => `<article class="plan-library-card">
     <div class="plan-library-photo">${picture(recipe, 'slot-photo', true, '')}</div>
-    <div><strong>${renderUnbrokenTitle(recipe.title)}</strong><p class="muted">${escapeHtml(recipe.cooking_time_minutes ?? '—')} мин</p></div>
+    <div><button id="library-recipe-${recipe.id}" type="button" class="plan-recipe-title" data-action="recipe-detail"
+      data-recipe-id="${recipe.id}" aria-haspopup="dialog">${renderUnbrokenTitle(recipe.title)}</button>
+      <p class="muted">${escapeHtml(recipe.cooking_time_minutes ?? '—')} мин</p></div>
     ${transferHandle(`data-recipe-id="${recipe.id}"`, recipe.title, 'Добавить в рацион', state.busy)}
   </article>`).join('');
 }

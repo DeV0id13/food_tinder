@@ -476,11 +476,11 @@ main:focus { outline: none; }
   text-align: start;
 }
 
-/* Keep compound words intact and fit text to the actual column without local scrollbars. */
+/* Keep compound words intact. An exceptional token can truncate within its own line. */
 .recipe-title-text {
   display: block;
   max-inline-size: 100%;
-  font-size: min(1em, var(--recipe-title-fit));
+  font-size: inherit;
   line-height: 1.15;
   letter-spacing: -0.04em;
   word-break: normal;
@@ -491,7 +491,18 @@ main:focus { outline: none; }
   overflow: visible;
 }
 
-.recipe-title-word { display: inline-block; white-space: nowrap; }
+.recipe-title-word {
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.detail-full-title p { overflow-wrap: anywhere; hyphens: none; }
+.swipe-help { max-width: 46ch; }
+.auth-form input[aria-invalid="true"] { border-color: var(--accent); }
 
 .tile-title-button::after { position: absolute; inset: 0; content: ''; }
 .tile-title-button:hover { color: var(--accent); }
@@ -684,6 +695,7 @@ legend { margin-bottom: 0.5rem; padding: 0; }
 .shopping-group { margin-bottom: 1.25rem; }
 .shopping-group h3 { margin-bottom: 0.55rem; font-size: 1.45rem; }
 .shopping-items, .ingredient-list, .steps-list { margin: 0; padding: 0; list-style: none; }
+.shopping-card [hidden] { display: none; }
 
 .shopping-items li { border-top: 1px solid var(--line); }
 .shopping-item {
@@ -906,6 +918,8 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
   .recipe-grid { grid-template-columns: minmax(0, 1fr); }
   .catalog-filters, .recipe-search-catalog .catalog-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .catalog-favorites { grid-column: 1 / -1; }
+  .catalog-filters > label:has([data-change="catalog-sort"]),
+  .catalog-filters > label:has([data-change="favorites-sort"]) { grid-column: 1 / -1; }
   .slot-card { grid-template-columns: minmax(0, 1fr); }
   .slot-actions { justify-content: flex-start; }
   .picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1017,6 +1031,27 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
 .editor-transfer-status p { font-size: 0.875rem; }
 .editor-transfer-status .text-button { min-height: 2.75rem; }
 .editor-toolbar [hidden], .slot-actions [hidden] { display: none; }
+.plan-day-nav { display: flex; flex: 1 1 100%; gap: 0.25rem; flex-wrap: wrap; }
+.plan-day-nav a {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-width: 2rem;
+  min-height: 2.75rem;
+  padding-inline: 0.25rem;
+  color: var(--ink);
+  border: 1px solid var(--control-line);
+  text-decoration: none;
+  line-height: 1.15;
+}
+.plan-day-nav a:hover { color: var(--accent); border-color: var(--accent); }
+.plan-day-nav small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.plan-day-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
+.day-nav-return { font-size: 0.8rem; }
+.server-plan-preview { display: grid; gap: 0.65rem; }
+.server-plan-day { border-top: 1px solid var(--line); margin-top: 0.9rem; padding-top: 0.5rem; }
+.server-plan-day ul { display: grid; gap: 0.45rem; }
+.server-plan-day li > span:last-child { color: var(--muted); }
 
 .plan-workspace {
   grid-template-areas: 'settings library' 'settings calendar';
@@ -1075,7 +1110,28 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
   scroll-margin-top: 10rem;
 }
 .plan-drag-handle[aria-pressed="true"] { background: var(--paper-deep); cursor: grabbing; }
-.plan-workspace .slot-recipe { grid-template-columns: 4rem minmax(0, 1fr) auto; }
+.plan-workspace .slot-filled { gap: 0.35rem 0.75rem; grid-template-columns: minmax(0, 1fr) auto; }
+.slot-filled .slot-heading { grid-column: 1 / -1; font-size: 1rem; color: var(--muted); }
+.plan-workspace .slot-recipe { grid-template-columns: minmax(0, 1fr) auto; }
+.plan-workspace .slot-recipe:has(.slot-photo-wrap) { grid-template-columns: 3rem minmax(0, 1fr) auto; }
+.slot-recipe .slot-photo-wrap { width: 3rem; height: 3rem; }
+.slot-recipe .recipe-photo-placeholder { font-size: 0; }
+.plan-recipe-title {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 650;
+  color: inherit;
+  text-align: start;
+}
+.plan-recipe-title:hover { color: var(--accent); }
+.slot-recipe .plan-recipe-title { font-size: 1.025rem; }
+.slot-recipe p { color: var(--ink); }
+.slot-actions-secondary .text-button { min-height: 2.75rem; padding-inline: 0.3rem; font-size: 0.8rem; }
+.slot-actions-secondary .slot-delete { color: var(--muted); }
 .slot-empty-instruction { font-size: 0.8rem; }
 .slot-card[data-transfer-target] { min-height: 44px; scroll-margin-top: 10rem; }
 .slot-card[data-transfer-state="ready"] { box-shadow: inset 3px 0 #406044; }
@@ -1105,7 +1161,7 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
     grid-template-columns: minmax(13rem, 0.8fr) minmax(13.5rem, 0.85fr) minmax(0, 2.1fr);
     grid-template-rows: auto;
   }
-  .plan-library { position: sticky; top: 8rem; }
+  .plan-library { position: sticky; top: 11rem; }
   .plan-library-results { flex-direction: column; max-height: min(52dvh, 31rem); }
   .plan-library-card { flex: 0 0 auto; }
 }
@@ -1115,6 +1171,10 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
   .editor-toolbar { padding-inline: 0.45rem; }
   .editor-toolbar .button { padding-inline: 0.6rem; }
   .plan-workspace .slot-recipe { grid-column: 1 / -1; }
+}
+@media (max-width: 48rem), (max-height: 44rem) {
+  .editor-toolbar, .plan-library { position: static; }
+  .plan-drag-handle, .slot-card[data-transfer-target], .slot-card [data-transfer-place] { scroll-margin-top: 0; }
 }
 
 .catalog-summary-actions {

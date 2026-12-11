@@ -449,7 +449,7 @@ test('guests use the server for swipes and undo without restoring earlier hides'
   assert.equal(app.state.lastSwipe, null);
 });
 
-test('successful undo refreshes feed and favorites, and duplicate clicks make one request', async () => {
+test('successful undo refreshes the feed, applies the returned favorite and writes once', async () => {
   const pending = deferred();
   const calls = [];
   const recipe = {id: 3, title: 'Омлет'};
@@ -457,7 +457,7 @@ test('successful undo refreshes feed and favorites, and duplicate clicks make on
   const app = createApp({
     swipe: async () => ({undo_token: 'latest'}),
     undoSwipe: (token) => { calls.push(token); return pending.promise; },
-    getFavorites: async () => undone ? [] : [recipe],
+    getFavorites: async () => assert.fail('Undo already returned the favorite state.'),
     getFeed: async () => ({results: undone ? [recipe] : []}),
   });
   await app.recipes.swipe(recipe.id, 'like');
@@ -465,7 +465,7 @@ test('successful undo refreshes feed and favorites, and duplicate clicks make on
   const undo = app.recipes.undoSwipe();
   await app.recipes.undoSwipe();
   undone = true;
-  pending.resolve();
+  pending.resolve({recipe_id: recipe.id, is_favorite: false, favorited_at: null});
   await undo;
   assert.deepEqual(calls, ['latest']);
   assert.deepEqual(app.state.feed.results, [recipe]);
@@ -797,9 +797,24 @@ test('a late server rejection removes undo and refreshes both collections', asyn
   });
   await app.recipes.swipe(1, 'like');
   await app.recipes.undoSwipe();
-  assert.equal(refreshed, 4);
+  assert.equal(refreshed, 3);
   assert.equal(app.state.lastSwipe, null);
   assert.match(app.messages.at(-1), /уже нельзя отменить/);
+});
+
+test('network time consumes the undo window before the notice is offered', async () => {
+  for (const delay of [2550, 5200]) {
+    let time = 10_000;
+    const app = createApp({
+      swipe: async () => {
+        time += delay;
+        return {undo_token: 'slow', undo_remaining_ms: 4900};
+      },
+    });
+    app.now = () => time;
+    await app.recipes.swipe(1, 'dislike');
+    assert.equal(app.state.lastSwipe?.deadline, delay < 4900 ? 14_900 : undefined);
+  }
 });
 
 test('favorite filters survive reload and removing a bookmark updates the count without another read', async () => {
