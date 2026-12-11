@@ -79,7 +79,7 @@ export class ApiClient {
 
   setSession(session) {
     this.expectedUserId = session.authenticated ? String(session.id)
-      : session.id != null ? `guest:${session.id}` : null;
+      : session.id != null ? `guest:${session.id}` : 'guest';
   }
 
   async refreshCsrf() {

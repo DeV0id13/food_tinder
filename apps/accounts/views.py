@@ -61,6 +61,7 @@ def _session_data(user: User | AnonymousUser) -> dict[str, bool | int | str | No
 @never_cache
 @ensure_csrf_cookie
 @extend_schema(
+    parameters=[RETRY_AFTER],
     responses={200: SessionSerializer, 429: RATE_LIMITED},
     summary="Состояние аккаунта или создание гостевого пространства и CSRF-cookie",
 )

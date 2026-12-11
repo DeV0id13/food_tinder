@@ -426,7 +426,7 @@ jobs:
           # Fail early if production interpolation is incomplete.
           compose config --quiet
           # Do not pull/recreate PostgreSQL during routine app releases.
-          compose pull web proxy
+          compose pull web proxy guest-cleanup
           compose up -d --wait postgres
           # Alpine image updates can change the numeric UID/GID of app.
           # Probe as the new unprivileged user; repair only on an explicit access failure.
@@ -459,12 +459,13 @@ jobs:
             python manage.py migrate --noinput
             python manage.py collectstatic --noinput
           ' </dev/null
-          compose up -d --remove-orphans web proxy
+          compose up -d --remove-orphans web proxy guest-cleanup
           compose ps
           # Fail if an expected service did not remain running.
           compose ps --status running --services | grep -qx postgres
           compose ps --status running --services | grep -qx web
           compose ps --status running --services | grep -qx proxy
+          compose ps --status running --services | grep -qx guest-cleanup
           # Probe the worker's Django configuration even when TLS terminates at Caddy.
           compose exec -T web python manage.py shell -c '
           from time import sleep

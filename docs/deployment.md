@@ -217,3 +217,17 @@ the approved previous SHA, its matching Compose files and its published images.
 Restore the previous Gunicorn settings by editing only the relevant variables.
 Start web and proxy while preserving PostgreSQL and all named volumes. Check
 migration compatibility before using older images. FT-38 adds no migrations.
+
+## Guest workspace retention
+
+Guest-first introduces one nullable indexed owner expiry field. Existing users and
+their data are unchanged. The production Compose `guest-cleanup` service reuses
+the backend image, runs `python manage.py purge_expired_guests` at startup and
+hourly, and sleeps between runs. It is not exposed publicly; the regular deploy
+starts it only after migrations. The command deletes expired guest owners in
+bounded batches, cascades their private data, and clears expired Django sessions.
+It never deletes registered users. The server denies expired guest access immediately
+after the 30-day deadline; physical cleanup runs within the next scheduled cycle.
+For manual cleanup: `compose exec -T web python manage.py purge_expired_guests`.
+If rolling back to a version without guest support, stop `guest-cleanup` first;
+do not reverse the owner expiry migration while guest workspaces exist.
