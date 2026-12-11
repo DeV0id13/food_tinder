@@ -31,9 +31,10 @@ def post(client, path, payload, **headers):
 
 @pytest.fixture
 def browser(settings):
-    settings.AUTH_RATE_LIMITS = {"login": (2, 60), "register": (1, 300)}
+    settings.AUTH_RATE_LIMITS = {"login": (2, 60), "register": (1, 300), "guest": (120, 3600)}
     client = APIClient(enforce_csrf_checks=True)
-    client.get(f"{BASE}session/")
+    assert client.get(f"{BASE}session/").status_code == 200
+    AuthRateBucket.objects.all().delete()
     return client
 
 
@@ -68,10 +69,12 @@ def test_operation_and_address_are_independent(browser):
     assert post(browser, "register", payload, REMOTE_ADDR="192.0.2.1").status_code == 201
     assert post(browser, "register", payload, REMOTE_ADDR="192.0.2.1").status_code == 429
     other = {**payload, "email": "other@example.test"}
-    assert post(browser, "register", other, REMOTE_ADDR="192.0.2.2").status_code == 201
+    second = APIClient(enforce_csrf_checks=True)
+    assert second.get(f"{BASE}session/").status_code == 200
+    assert post(second, "register", other, REMOTE_ADDR="192.0.2.2").status_code == 201
     credentials = {key: payload[key] for key in ("email", "password")}
-    assert post(browser, "login", credentials, REMOTE_ADDR="192.0.2.1").status_code == 200
-    assert User.objects.count() == 2
+    assert post(second, "login", credentials, REMOTE_ADDR="192.0.2.1").status_code == 200
+    assert User.objects.filter(guest_expires_at__isnull=True).count() == 2
 
 
 def test_missing_csrf_does_not_use_a_bucket(browser):
@@ -196,3 +199,12 @@ def test_admin_limit_is_separate_and_uses_trusted_proxy(browser, settings, monke
     assert admin.post(login, payload, **meta).status_code == 429
     clock += timedelta(seconds=60)
     assert admin.post(login, payload, **meta).status_code == 200
+
+def test_guest_creation_rate_limit_does_not_limit_existing_workspaces(settings):
+    settings.AUTH_RATE_LIMITS = {**settings.AUTH_RATE_LIMITS, "guest": (1, 3600)}
+    first = APIClient()
+    assert first.get(f"{BASE}session/").status_code == 200
+    assert first.get(f"{BASE}session/").status_code == 200
+    response = APIClient().get(f"{BASE}session/")
+    assert response.status_code == 429
+    assert "Retry-After" in response

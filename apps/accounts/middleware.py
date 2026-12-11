@@ -16,7 +16,10 @@ class SessionIdentityMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
-        if not request.path_info.startswith("/api/v1/"):
+        if not request.path_info.startswith("/api/v1/") or request.path_info in {
+            "/api/v1/health/",
+            "/api/v1/ready/",
+        }:
             return self.get_response(request)
         if request.user.is_authenticated:
             return self.dispatch(request)

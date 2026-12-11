@@ -4,6 +4,7 @@ import pytest
 from django.urls import resolve
 from rest_framework.test import APIClient
 
+from apps.accounts.models import User
 from apps.catalog.models import Ingredient, Recipe, RecipeIngredient
 
 
@@ -54,7 +55,9 @@ def test_cookie_csrf_full_flow_and_persistence_through_project_routes():
     assert client.get("/api/v1/recipes/", **origin).data["count"] == 1
     assert client.get(f"/api/v1/recipes/{recipe.id}/", **origin).status_code == 200
     assert client.get("/api/v1/preferences/feed/", **origin).data["count"] == 1
-    assert client.get("/api/v1/auth/session/", **origin).data["authenticated"] is False
+    guest = client.get("/api/v1/auth/session/", **origin).data
+    assert guest["authenticated"] is False
+    assert guest["id"]
 
     account = {"email": "integration@example.com", "password": "ReadyFlow_7259"}
     registration = {**account, "first_name": "Иван"}
@@ -71,12 +74,6 @@ def test_cookie_csrf_full_flow_and_persistence_through_project_routes():
             HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
             **origin,
         )
-
-    assert unsafe("post", "/api/v1/auth/register/", registration).status_code == 201
-    assert client.get("/api/v1/auth/session/", **origin).data["authenticated"] is False
-    assert unsafe("post", "/api/v1/auth/login/", account).data["authenticated"] is True
-    assert "sessionid" in client.cookies
-    assert client.get("/api/v1/auth/session/", **origin).data["authenticated"] is True
 
     favorite_url = f"/api/v1/preferences/favorites/{recipe.id}/"
     assert unsafe("put", favorite_url, {"is_favorite": True}).status_code == 200
@@ -124,11 +121,44 @@ def test_cookie_csrf_full_flow_and_persistence_through_project_routes():
         assert f"shopping-list-{plan_id}.{file_type}" in response["Content-Disposition"]
         assert "400" in response.content.decode("utf-8-sig")
 
-    # A new browser has no runtime/frontend state; logging in must recover database records.
+    item = client.get(shopping_url, **origin).data["items"][0]
+    assert unsafe(
+        "put",
+        f"/api/v1/shopping-list/{plan_id}/purchases/{ingredient.id}/",
+        {"purchased": True, "quantity_version": item["quantity_version"]},
+    ).status_code == 204
+    assert client.get(shopping_url, **origin).data["items"][0]["purchased"] is True
+
+    # Registration preserves the guest owner, every foreign key and feed exclusions.
+    registered = unsafe("post", "/api/v1/auth/register/", registration)
+    assert registered.status_code == 201
+    assert registered.data["authenticated"] is True
+    assert registered.data["id"] == guest["id"]
+    assert not User.objects.get(pk=guest["id"]).is_guest
+    assert client.get("/api/v1/preferences/feed/", **origin).data["count"] == 0
+    assert client.get(shopping_url, **origin).data["items"][0]["purchased"] is True
+
+    # An independent guest can create data but cannot read the promoted owner's plan.
+    # Signing into the existing account discards only this guest's workspace.
     first_browser = client
     client = APIClient(enforce_csrf_checks=True)
-    client.get("/api/v1/auth/session/", **origin)
+    other_guest = client.get("/api/v1/auth/session/", **origin).data["id"]
+    assert other_guest != guest["id"]
+    assert client.get(plan_url, **origin).status_code == 404
+    other_plan = unsafe(
+        "post",
+        "/api/v1/meal-plans/",
+        {"start_date": "2026-11-20", "duration_days": 1, "enabled_meals": ["lunch"]},
+    )
+    assert other_plan.status_code == 201
+    other_plan_id = other_plan.data["id"]
+    assert unsafe(
+        "post", "/api/v1/auth/login/", {**account, "password": "Wrong_pass123"}
+    ).status_code == 400
+    assert client.get(f"/api/v1/meal-plans/{other_plan_id}/", **origin).status_code == 200
     assert unsafe("post", "/api/v1/auth/login/", account).status_code == 200
+    assert not User.objects.filter(pk=other_guest).exists()
+    assert client.get(f"/api/v1/meal-plans/{other_plan_id}/", **origin).status_code == 404
     assert client.get("/api/v1/preferences/favorites/", **origin).data["count"] == 1
     assert client.get("/api/v1/meal-plans/", **origin).data["count"] == 3
     assert client.get(plan_url, **origin).data["slots"][0]["servings"] == 4
@@ -144,8 +174,11 @@ def test_cookie_csrf_full_flow_and_persistence_through_project_routes():
     assert unsafe("delete", plan_url).status_code == 204
     assert first_browser.get(plan_url, **origin).status_code == 404
     assert unsafe("post", "/api/v1/auth/logout/").status_code == 204
-    assert client.get("/api/v1/auth/session/", **origin).data["authenticated"] is False
-    assert client.get("/api/v1/preferences/favorites/", **origin).status_code == 403
-    assert client.get("/api/v1/meal-plans/", **origin).status_code == 403
-    assert client.get(shopping_url, **origin).status_code == 403
-    assert client.get(f"{export_url}&file_type=csv", **origin).status_code == 403
+    fresh = client.get("/api/v1/auth/session/", **origin).data
+    assert fresh["authenticated"] is False
+    assert fresh["id"] not in (guest["id"], other_guest)
+    assert client.get("/api/v1/preferences/favorites/", **origin).data["count"] == 0
+    assert client.get("/api/v1/meal-plans/", **origin).data["count"] == 0
+    assert client.get(shopping_url, **origin).status_code == 404
+    assert client.get(f"{export_url}&file_type=csv", **origin).status_code == 404
+    assert User.objects.filter(pk=guest["id"], guest_expires_at__isnull=True).exists()
