@@ -181,6 +181,10 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "webmaster@localhost")
 
 
 AUTH_RATE_LIMITS = {
+    "guest": (
+        env_positive_int("AUTH_GUEST_LIMIT", 120),
+        env_positive_int("AUTH_GUEST_WINDOW_SECONDS", 3600),
+    ),
     "admin_login": (
         env_positive_int("AUTH_ADMIN_LOGIN_LIMIT", 20),
         env_positive_int("AUTH_ADMIN_LOGIN_WINDOW_SECONDS", 60),

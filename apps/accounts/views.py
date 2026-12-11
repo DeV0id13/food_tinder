@@ -23,7 +23,8 @@ from common.schema import (
     VALIDATION_ERROR,
 )
 
-from .authentication import authenticated_user
+from .authentication import registered_user
+from .guests import GUEST_SESSION_KEY, create_guest
 from .models import User, UserProfile
 from .rate_limit import limit_auth_attempt
 from .serializers import (
@@ -50,16 +51,26 @@ def _require_csrf(request: Request) -> None:
 def _session_data(user: User | AnonymousUser) -> dict[str, bool | int | str | None]:
     if isinstance(user, AnonymousUser):
         return {"authenticated": False, "id": None, "email": None}
-    return {"authenticated": True, "id": user.pk, "email": user.email}
+    return {
+        "authenticated": not user.is_guest,
+        "id": user.pk,
+        "email": None if user.is_guest else user.email,
+    }
 
 
 @never_cache
 @ensure_csrf_cookie
-@extend_schema(responses=SessionSerializer, summary="Состояние сессии и выдача CSRF-cookie")
+@extend_schema(
+    responses={200: SessionSerializer, 429: RATE_LIMITED},
+    summary="Состояние аккаунта или создание гостевого пространства и CSRF-cookie",
+)
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def session(request: Request) -> Response:
-    return Response(_session_data(request.user))
+    user = request.user
+    if isinstance(user, AnonymousUser):
+        user = create_guest(request)
+    return Response(_session_data(user))
 
 
 @never_cache
@@ -72,7 +83,7 @@ def session(request: Request) -> Response:
         403: CSRF_REQUIRED,
         429: RATE_LIMITED,
     },
-    summary="Регистрация без автоматического входа",
+    summary="Регистрация с сохранением гостевых данных и автоматическим входом",
 )
 @api_view(["POST"])
 @permission_classes([AllowAny])
@@ -81,10 +92,18 @@ def register(request: Request) -> Response:
     limit_auth_attempt(request, "register")
     serializer = RegisterSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    user = register_user(**serializer.validated_data)
+    current = request.user
+    if isinstance(current, User) and not current.is_guest:
+        raise serializers.ValidationError({"non_field_errors": ["Log out before registering."]})
+    guest = current if isinstance(current, User) else None
+    with transaction.atomic():
+        user = register_user(**serializer.validated_data, guest=guest)
+        request.session.pop(GUEST_SESSION_KEY, None)
+        django_login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        request.session.set_expiry(None)
     logger.info("registration_succeeded")
     return Response(
-        {"id": user.pk, "email": user.email, "first_name": user.first_name},
+        {**_session_data(user), "first_name": user.first_name},
         status=status.HTTP_201_CREATED,
     )
 
@@ -113,9 +132,15 @@ def login(request: Request) -> Response:
         email=serializer.validated_data["email"],
         password=serializer.validated_data["password"],
     )
-    if user is None:
+    if user is None or user.is_guest:
         raise serializers.ValidationError({"non_field_errors": ["Invalid credentials."]})
-    django_login(request, user)
+    guest = request.user
+    with transaction.atomic():
+        request.session.pop(GUEST_SESSION_KEY, None)
+        django_login(request, user)
+        request.session.set_expiry(None)
+        if isinstance(guest, User) and guest.is_guest:
+            User.objects.filter(pk=guest.pk, guest_expires_at__isnull=False).delete()
     logger.info("login_succeeded")
     return Response(_session_data(user))
 
@@ -132,7 +157,11 @@ def logout(request: Request) -> Response:
     _require_csrf(request)
     serializer = LogoutSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    django_logout(request)
+    guest = request.user
+    with transaction.atomic():
+        django_logout(request)
+        if isinstance(guest, User) and guest.is_guest:
+            User.objects.filter(pk=guest.pk, guest_expires_at__isnull=False).delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -145,7 +174,7 @@ def logout(request: Request) -> Response:
 )
 @api_view(["GET", "PATCH"])
 def profile(request: Request) -> Response:
-    user = authenticated_user(request)
+    user = registered_user(request)
     if request.method == "GET":
         current_profile = UserProfile.objects.filter(user=user).first()
         return Response(ProfileSerializer(current_profile or UserProfile()).data)
@@ -175,12 +204,12 @@ def _account_data(user: User) -> dict[str, str]:
 @api_view(["GET", "PATCH"])
 def account(request: Request) -> Response:
     if request.method == "GET":
-        return Response(_account_data(authenticated_user(request)))
+        return Response(_account_data(registered_user(request)))
 
     serializer = AccountNamesSerializer(data=request.data, partial=True)
     serializer.is_valid(raise_exception=True)
     with transaction.atomic():
-        user = get_user_model().objects.select_for_update().get(pk=authenticated_user(request).pk)
+        user = get_user_model().objects.select_for_update().get(pk=registered_user(request).pk)
         for field, value in serializer.validated_data.items():
             setattr(user, field, value)
         if serializer.validated_data:
@@ -198,7 +227,7 @@ def account(request: Request) -> Response:
 def change_email(request: Request) -> Response:
     serializer = ChangeEmailSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    current_user = authenticated_user(request)
+    current_user = registered_user(request)
     user = change_user_email(
         current_user.pk,
         serializer.validated_data["email"],

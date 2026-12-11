@@ -9,3 +9,9 @@ def authenticated_user(request: Request) -> User:
     if not isinstance(user, User):
         raise NotAuthenticated()
     return user
+
+def registered_user(request: Request) -> User:
+    user = authenticated_user(request)
+    if user.is_guest:
+        raise NotAuthenticated("Create an account to manage account details.")
+    return user

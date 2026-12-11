@@ -1,5 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
+from django.db.models import QuerySet
+from django.http import HttpRequest
 
 from .forms import EmailUserChangeForm, EmailUserCreationForm
 from .models import User, UserProfile
@@ -21,6 +23,9 @@ class EmailUserAdmin(UserAdmin):
         ),
         ("Important dates", {"fields": ("last_login", "date_joined")}),
     )
+    def get_queryset(self, request: HttpRequest) -> QuerySet[User]:
+        return super().get_queryset(request).filter(guest_expires_at__isnull=True)
+
     add_fieldsets = (
         (
             None,

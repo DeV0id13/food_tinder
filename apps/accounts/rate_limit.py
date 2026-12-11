@@ -13,7 +13,7 @@ from rest_framework.exceptions import Throttled
 
 from .models import AuthRateBucket
 
-AuthOperation = Literal["login", "register", "admin_login"]
+AuthOperation = Literal["login", "register", "admin_login", "guest"]
 logger = logging.getLogger("foodtinder.auth")
 
 

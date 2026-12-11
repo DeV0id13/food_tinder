@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from rest_framework import serializers
 
+from .guests import GUEST_EMAIL_DOMAIN
 from .models import UserProfile
 
 
@@ -28,13 +29,20 @@ class StrictFieldsSerializer(serializers.Serializer):
         return super().to_internal_value(data)
 
 
+def validate_account_email(value: str) -> str:
+    email = get_user_model().objects.normalize_email(value)
+    if email.endswith("@" + GUEST_EMAIL_DOMAIN):
+        raise serializers.ValidationError("Enter a valid email address.")
+    return email
+
+
 class RegisterSerializer(StrictFieldsSerializer):
     first_name = serializers.CharField(max_length=150, trim_whitespace=True, allow_blank=False)
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 
     def validate_email(self, value: str) -> str:
-        return get_user_model().objects.normalize_email(value)
+        return validate_account_email(value)
 
     def validate(self, attrs: RegistrationData) -> RegistrationData:
         user = get_user_model()(email=attrs["email"], first_name=attrs["first_name"])
@@ -93,7 +101,7 @@ class ChangeEmailSerializer(StrictFieldsSerializer):
     current_password = serializers.CharField(write_only=True, trim_whitespace=False)
 
     def validate_email(self, value: str) -> str:
-        return get_user_model().objects.normalize_email(value)
+        return validate_account_email(value)
 
 
 class SessionSerializer(serializers.Serializer):
@@ -103,6 +111,7 @@ class SessionSerializer(serializers.Serializer):
 
 
 class RegisteredUserSerializer(serializers.Serializer):
+    authenticated = serializers.BooleanField()
     id = serializers.IntegerField()
     email = serializers.EmailField()
     first_name = serializers.CharField()
