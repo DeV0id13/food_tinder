@@ -57,15 +57,15 @@ test('real proxy persists favorites and plans across independent sessions and ex
     authenticated = true;
     await api.setFavorite(recipe.id, true);
     assert.ok((await api.getFavorites()).some(({id}) => id === recipe.id));
-    assert.ok((await api.getFeed()).results.some(({id}) => id === recipe.id));
+    assert.ok((await api.collectAll('preferences/feed/')).some(({id}) => id === recipe.id));
     await api.swipe(recipe.id, 'like');
-    assert.ok(!(await api.getFeed()).results.some(({id}) => id === recipe.id));
+    assert.ok(!(await api.collectAll('preferences/feed/')).some(({id}) => id === recipe.id));
     const meal = recipe.meal_types[0];
     const replacement = recipes.find(({id, meal_types}) =>
       id !== recipe.id && meal_types.includes(meal));
     assert.ok(replacement, 'The integration check needs another recipe for the same meal.');
     await api.swipe(replacement.id, 'dislike');
-    assert.ok(!(await api.getFeed()).results.some(({id}) => id === replacement.id));
+    assert.ok(!(await api.collectAll('preferences/feed/')).some(({id}) => id === replacement.id));
 
     for (const duration_days of [1, 3, 7]) {
       const plan = await api.createPlan({

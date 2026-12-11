@@ -13,7 +13,7 @@ export function renderUnbrokenTitle(value) {
   const title = String(value ?? '').replaceAll('\u00ad', '');
   const parts = title.split(/(\s+)/u);
   const longest = Math.max(1, ...parts.map((part) => part.trim() ? Array.from(part).length : 0));
-  const content = parts.map((part) => /[-\u2010-\u2014\/]/u.test(part)
+  const content = parts.map((part) => /[-\u2010-\u2014/]/u.test(part)
     ? `<span class="recipe-title-word">${escapeHtml(part)}</span>`
     : escapeHtml(part)).join('');
   return `<span class="recipe-title-text" style="--recipe-title-fit: ${100 / longest}cqi">${content}</span>`;

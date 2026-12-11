@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from hashlib import sha256
 from threading import Barrier
 
 import pytest
@@ -206,17 +207,33 @@ class TestPreferencesAPI:
         assert response.json()["count"] == 1
         assert [item["id"] for item in response.json()["results"]] == [active.id]
 
-    def test_feed_is_sorted_by_recipe_id(self):
-        user = self.create_user()
-        recipes = [self.create_recipe(number=i) for i in range(3, 0, -1)]
-        self.login(user)
+    def test_feed_order_is_personal_and_stable_across_pages(self):
+        users = [self.create_user(), self.create_user("other@example.com")]
+        ids = [self.create_recipe(number=i).id for i in range(12)]
+        orders = []
+        for user in [None, *users]:
+            if user is not None:
+                self.login(user)
+            seed = f"user:{user.pk}" if user is not None else "guest"
+            expected = sorted(
+                ids, key=lambda pk: (sha256(f"feed:{seed}:{pk}".encode()).hexdigest(), pk)
+            )
 
-        response = self.client.get(BASE + "feed/")
+            response = self.client.get(BASE + "feed/")
+            assert response.status_code == 200
+            assert response.json()["count"] == len(ids)
+            order = [item["id"] for item in response.json()["results"]]
+            assert order == expected
+            orders.append(tuple(order))
 
-        assert response.status_code == 200
-        assert [item["id"] for item in response.json()["results"]] == sorted(
-            recipe.id for recipe in recipes
-        )
+            paginated = []
+            for offset in range(0, len(ids), 5):
+                page = self.client.get(BASE + f"feed/?limit=5&offset={offset}")
+                assert page.status_code == 200
+                paginated.extend(item["id"] for item in page.json()["results"])
+            assert paginated == order
+
+        assert len(set(orders)) == 3
 
     def test_feed_excludes_liked_and_active_disliked_but_not_favorite(self):
         user = self.create_user()
@@ -250,10 +267,7 @@ class TestPreferencesAPI:
             response = self.client.get(BASE + "feed/")
 
         assert response.status_code == 200
-        assert [item["id"] for item in response.json()["results"]] == [
-            favorite.id,
-            visible.id,
-        ]
+        assert {item["id"] for item in response.json()["results"]} == {favorite.id, visible.id}
 
     def test_expired_dislike_is_visible_again(self):
         user = self.create_user()
