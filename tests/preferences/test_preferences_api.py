@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from hashlib import sha256
+from hashlib import md5
 from threading import Barrier
 
 import pytest
@@ -211,29 +211,48 @@ class TestPreferencesAPI:
         users = [self.create_user(), self.create_user("other@example.com")]
         ids = [self.create_recipe(number=i).id for i in range(12)]
         orders = []
-        for user in [None, *users]:
-            if user is not None:
-                self.login(user)
-            seed = f"user:{user.pk}" if user is not None else "guest"
-            expected = sorted(
-                ids, key=lambda pk: (sha256(f"feed:{seed}:{pk}".encode()).hexdigest(), pk)
-            )
+        guests = [APIClient(), APIClient()]
+        accounts = [APIClient(), APIClient()]
+        for client, user in zip(accounts, users, strict=True):
+            client.force_login(user)
 
-            response = self.client.get(BASE + "feed/")
+        for client, user in zip([*guests, *accounts], [None, None, *users], strict=True):
+            response = client.get(BASE + "feed/")
             assert response.status_code == 200
             assert response.json()["count"] == len(ids)
+            if user is None:
+                cookie = response.cookies["foodtinder_feed"]
+                assert cookie["httponly"]
+                assert cookie["samesite"] == "Lax"
+                assert not cookie["max-age"]
+                assert "sessionid" not in response.cookies
+                seed = f"guest:{cookie.value}"
+            else:
+                assert "foodtinder_feed" not in response.cookies
+                seed = f"user:{user.pk}"
+            expected = sorted(
+                ids,
+                key=lambda pk: (
+                    md5(f"feed:{seed}:{pk}".encode(), usedforsecurity=False).hexdigest(),
+                    pk,
+                ),
+            )
             order = [item["id"] for item in response.json()["results"]]
             assert order == expected
             orders.append(tuple(order))
 
             paginated = []
             for offset in range(0, len(ids), 5):
-                page = self.client.get(BASE + f"feed/?limit=5&offset={offset}")
+                page = client.get(BASE + f"feed/?limit=5&offset={offset}")
                 assert page.status_code == 200
+                assert "foodtinder_feed" not in page.cookies
                 paginated.extend(item["id"] for item in page.json()["results"])
             assert paginated == order
 
-        assert len(set(orders)) == 3
+        assert (
+            guests[0].cookies["foodtinder_feed"].value != guests[1].cookies["foodtinder_feed"].value
+        )
+        assert len(set(orders)) == 4
 
     def test_feed_excludes_liked_and_active_disliked_but_not_favorite(self):
         user = self.create_user()
