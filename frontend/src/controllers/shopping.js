@@ -142,8 +142,15 @@ export class ShoppingController {
       else if (displayed()) this.app.toast('Не удалось сохранить отметку. Попробуйте ещё раз.');
     }
     if (current() && this.state.view === 'shopping') {
+      const active = this.app.browser?.document?.activeElement;
+      const activeId = active?.id;
+      const activeIngredient = active?.dataset?.ingredientId;
       this.app.render();
-      if (displayed()) this.root.querySelector?.(`#purchase-${ingredientId}`)?.focus({preventScroll: true});
+      if (activeIngredient && /^purchase-\d+$/.test(activeId)) {
+        this.root.querySelector?.(`#${activeId}`)?.focus({preventScroll: true});
+      } else if (active?.dataset?.change === 'hide-purchased') {
+        this.root.querySelector?.('[data-change="hide-purchased"]')?.focus({preventScroll: true});
+      }
     }
   }
 

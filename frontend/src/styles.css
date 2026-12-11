@@ -612,6 +612,8 @@ legend { margin-bottom: 0.5rem; padding: 0; }
   color: var(--muted); font-size: 0.875rem; font-weight: 600; }
 .password-toggle:hover { color: var(--ink); }
 .detail-title .favorite-button { margin-top: 0.2rem; }
+.detail-feedback { grid-column: 1 / -1; color: var(--muted); font-size: 0.875rem; }
+.detail-feedback:empty { display: none; }
 
 .inline-notice { margin-bottom: 1rem; padding-inline-start: 0.75rem; border-inline-start: 2px solid var(--accent); }
 
@@ -637,6 +639,11 @@ legend { margin-bottom: 0.5rem; padding: 0; }
 .plan-day + .plan-day { margin-top: 2.5rem; }
 .plan-day-title { margin-bottom: 1rem; }
 .plan-day-title h3::first-letter { text-transform: uppercase; }
+.plan-day.is-today { border-top-color: var(--accent); }
+.day-today { color: var(--accent); font-size: 0.875rem; font-weight: 600; }
+.meal-partial { display: block; color: var(--muted); font-size: 0.75rem; }
+.library-empty { display: grid; gap: 0.75rem; min-width: 0; width: 100%; padding: 0.35rem; }
+.library-empty .button { justify-self: start; max-width: 100%; }
 
 .slot-card {
   display: grid;
@@ -1004,7 +1011,7 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
   border-block: 1px solid var(--line);
   background: var(--paper);
 }
-.editor-toolbar .plan-editor-actions > * { width: auto; min-height: 2.75rem; }
+.editor-toolbar .plan-editor-actions > * { width: auto; max-width: 100%; min-height: 2.75rem; }
 .editor-transfer-status { display: flex; align-items: center; gap: 0.3rem 0.8rem; flex-wrap: wrap; flex-basis: 100%; }
 .editor-transfer-status:has(> p:empty):not(:has(> button:not([hidden]))) { position: absolute; }
 .editor-transfer-status p { font-size: 0.875rem; }
@@ -1179,7 +1186,8 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
 .slot-recipe > div,
 .plan-library-card > div { min-width: 0; }
 .slot-recipe > div:nth-child(2),
-.plan-library-card > div:nth-child(2) { container-type: inline-size; }
+.plan-library-card > div:nth-child(2) { container-type: inline-size; min-width: 0; }
+.slot-recipe strong, .plan-library-card strong { display: block; min-width: 0; }
 
 @container (max-width: 42rem) {
   .plan-workspace .slot-card { grid-template-columns: minmax(0, 1fr); }

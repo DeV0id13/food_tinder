@@ -379,8 +379,14 @@ export class RecipesController {
         this.app.toast(shouldFavorite ? 'Добавлено в избранное' : 'Удалено из избранного');
       }
     });
-    if (succeeded && this.app.account.isCurrentSession(context) && this.state.view === view) {
-      this.app.motion.favorite(recipeId, shouldFavorite);
+    if (this.app.account.isCurrentSession(context) && this.state.view === view) {
+      if (succeeded) this.app.motion.favorite(recipeId, shouldFavorite);
+      const button = this.dialog.open && this.dialog.querySelector?.('.detail-intro [data-action="toggle-favorite"]');
+      const feedback = button?.dataset?.recipeId === String(recipeId)
+        && this.dialog.querySelector?.('[data-detail-feedback]');
+      if (feedback) feedback.textContent = succeeded
+        ? (shouldFavorite ? 'Добавлено в избранное' : 'Удалено из избранного')
+        : 'Не удалось сохранить изменение. Попробуйте ещё раз.';
     }
   }
 

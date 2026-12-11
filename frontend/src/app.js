@@ -283,7 +283,9 @@ export class FoodTinderApp {
         email: data.get('email'), current_password: data.get('current_password'),
       });
     }
-    if (form.dataset.form === 'plan-editor') return this.plans.savePlan();
+    if (form.dataset.form === 'plan-editor') {
+      return event.submitter?.hasAttribute('data-save-shopping') ? this.plans.saveAndOpenShopping() : this.plans.savePlan();
+    }
     if (form.dataset.form === 'slot-picker' && this.dialog.contains(form)) {
       return this.plans.savePickedSlot(Number(data.get('servings')));
     }

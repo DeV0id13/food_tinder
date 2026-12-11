@@ -9,7 +9,7 @@ from rest_framework.exceptions import APIException, NotFound
 
 from apps.accounts.models import User
 from apps.planning.models import MealPlan
-from apps.planning.selectors import get_plan_for_user
+from apps.planning.selectors import get_locked_plan_for_user
 
 from .calculation import PlannedLine, ShoppingItem, aggregate_shopping_items
 from .models import PurchasedIngredient
@@ -36,13 +36,14 @@ def collect_plan_lines(plan: MealPlan) -> list[PlannedLine]:
 
 def get_shopping_list_for_user(
     *, user: User, plan_id: ShoppingScope
-) -> tuple[ShoppingScope, list[ShoppingItem]]:
-    """Возвращает id плана и покупки. Чужой или несуществующий план — NotFound."""
+) -> tuple[ShoppingScope, list[ShoppingItem], set[int]]:
+    """Согласованный снимок покупок и отметок; вызывается внутри транзакции."""
     if plan_id == "all":
-        items, _, _ = all_shopping_data(user, lock=False)
-        return plan_id, items
-    plan = get_plan_for_user(user=user, plan_id=plan_id)
-    return plan.id, aggregate_shopping_items(collect_plan_lines(plan))
+        items, purchased, _ = all_shopping_data(user)
+        return plan_id, items, purchased
+    plan = get_locked_plan_for_user(user=user, plan_id=plan_id)
+    items, purchased = checklist(plan)
+    return plan.id, items, purchased
 
 
 class StaleShoppingQuantity(APIException):

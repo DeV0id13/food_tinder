@@ -28,9 +28,8 @@ from .serializers import (
 )
 from .services import (
     ShoppingScope,
-    all_shopping_data,
-    checklist,
     clear_all_purchases,
+    get_shopping_list_for_user,
     set_all_purchased,
     set_purchased,
 )
@@ -43,9 +42,9 @@ SHOPPING_SCOPE = OpenApiParameter(
     description='ID рациона или "all" для всех рационов.',
 )
 
-EXPORTERS = {
-    "csv": (render_csv, "text/csv; charset=utf-8"),
-    "txt": (render_txt, "text/plain; charset=utf-8"),
+EXPORT_CONTENT_TYPES = {
+    "csv": "text/csv; charset=utf-8",
+    "txt": "text/plain; charset=utf-8",
 }
 
 
@@ -83,12 +82,9 @@ def shopping_list(request: Request) -> Response:
     query.is_valid(raise_exception=True)
     plan_id = query.validated_data["plan_id"]
     with transaction.atomic():
-        user = authenticated_user(request)
-        if plan_id == "all":
-            items, purchased, _ = all_shopping_data(user)
-        else:
-            plan = get_locked_plan_for_user(user=user, plan_id=plan_id)
-            items, purchased = checklist(plan)
+        plan_id, items, purchased = get_shopping_list_for_user(
+            user=authenticated_user(request), plan_id=plan_id
+        )
     rows = ShoppingItemSerializer(items, many=True).data
     return Response(
         {
@@ -185,14 +181,11 @@ def shopping_list_export(request: Request) -> HttpResponse:
     query.is_valid(raise_exception=True)
     plan_id = query.validated_data["plan_id"]
     with transaction.atomic():
-        user = authenticated_user(request)
-        if plan_id == "all":
-            items, purchased, _ = all_shopping_data(user)
-        else:
-            plan = get_locked_plan_for_user(user=user, plan_id=plan_id)
-            items, purchased = checklist(plan)
+        plan_id, items, purchased = get_shopping_list_for_user(
+            user=authenticated_user(request), plan_id=plan_id
+        )
     file_type = query.validated_data["file_type"]
-    _, content_type = EXPORTERS[file_type]
+    content_type = EXPORT_CONTENT_TYPES[file_type]
     content = render_txt(items, purchased) if file_type == "txt" else render_csv(items)
     response = HttpResponse(content, content_type=content_type)
     response["Content-Disposition"] = f'attachment; filename="shopping-list-{plan_id}.{file_type}"'

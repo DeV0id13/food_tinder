@@ -72,6 +72,7 @@ export function renderRecipeDetail(recipe, {isFavorite = false, busy = false} = 
       <div class="detail-title">
         <h2 id="dialog-title">${renderUnbrokenTitle(recipe.title)}</h2>
         ${favoriteButton(recipe, isFavorite, busy)}
+        <p data-detail-feedback class="detail-feedback" role="status"></p>
       </div>
       <div class="dialog-header">
         <p class="recipe-meals">${escapeHtml(formatMealTypes(recipe.meal_types))}</p>

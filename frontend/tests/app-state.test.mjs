@@ -1625,3 +1625,30 @@ test('guest bookmark survives login failure and saves exactly once after success
   assert.equal(app.state.view, 'feed');
   assert.ok(app.state.favoriteIds.has(11));
 });
+
+test('save and open shopping navigates only after successful creation and skips a redundant clean save', async () => {
+  const browser = createBrowser('/plans?draft=new');
+  let saves = 0;
+  let saved;
+  const app = createApp({
+    getSession: async () => userA,
+    createPlan: async (payload) => {
+      saves++;
+      saved = {...savedPlan(3), ...payload, id: 3};
+      return saved;
+    },
+    getPlans: async () => saved ? [saved] : [],
+    getPlan: async () => saved,
+    getShoppingList: async (id) => ({plan_id: id, items: []}),
+    updatePlan: () => assert.fail('Clean saved plan should not be written again'),
+  }, browser);
+  await app.start();
+  assert.match(app.root.innerHTML, /Сохранить и перейти к покупкам/);
+  await app.plans.saveAndOpenShopping();
+  assert.equal(app.state.shoppingPlanId, 3);
+  assert.equal(app.state.view, 'shopping');
+  await app.plans.openPlanEditor('edit', 3);
+  await app.plans.saveAndOpenShopping();
+  assert.equal(saves, 1);
+  assert.equal(app.state.view, 'shopping');
+});

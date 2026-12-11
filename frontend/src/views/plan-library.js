@@ -4,7 +4,7 @@ import {filterRecipes} from '../utils/search.js';
 
 export function transferHandle(address, title, label, disabled) {
   return `<button type="button" class="plan-drag-handle" data-transfer-source ${address} ${disabled ? 'disabled' : ''}
-    aria-label="${label}: ${escapeAttr(title)}" aria-describedby="plan-transfer-help" aria-pressed="false">
+    title="${escapeAttr(label)}" aria-label="${label}: ${escapeAttr(title)}" aria-describedby="plan-transfer-help" aria-pressed="false">
     <span aria-hidden="true">⠿</span></button>`;
 }
 
@@ -14,7 +14,11 @@ export function renderLibraryResults(state, query) {
     return '<p>Избранное не загрузилось.</p><button class="text-button" data-action="retry-favorites">Повторить</button>';
   }
   const recipes = filterRecipes((state.favorites ?? []).filter((recipe) => recipe.is_active !== false), query);
-  if (!recipes.length) return `<p>${query.trim() ? 'По вашему запросу ничего не найдено.' : 'Сохраните любимые блюда в избранное.'}</p>`;
+  if (!recipes.length) {
+    if (query.trim()) return '<p>По вашему запросу ничего не найдено.</p>';
+    return `<div class="library-empty"><p>Сохраните блюда в избранное — из них можно составить меню.</p>
+      <button type="button" class="button button-secondary button-small" data-action="open-recipes" ${state.busy ? 'disabled' : ''}>Выбрать рецепты</button></div>`;
+  }
   return recipes.map((recipe) => `<article class="plan-library-card">
     <div class="plan-library-photo">${picture(recipe, 'slot-photo', true, '')}</div>
     <div><strong>${renderUnbrokenTitle(recipe.title)}</strong><p class="muted">${escapeHtml(recipe.cooking_time_minutes ?? '—')} мин</p></div>
