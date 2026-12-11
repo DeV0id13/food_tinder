@@ -4,10 +4,24 @@ from rest_framework import serializers
 from .models import User, UserProfile
 
 
-def register_user(*, email: str, password: str, first_name: str) -> User:
+def register_user(*, email: str, password: str, first_name: str, guest: User | None = None) -> User:
     try:
         with transaction.atomic():
-            user = User.objects.create_user(email=email, password=password, first_name=first_name)
+            if guest is None:
+                user = User.objects.create_user(
+                    email=email, password=password, first_name=first_name
+                )
+            else:
+                user = User.objects.select_for_update().get(pk=guest.pk)
+                if not user.is_guest:
+                    raise serializers.ValidationError(
+                        {"non_field_errors": ["The browser session has changed."]}
+                    )
+                user.email = email
+                user.first_name = first_name
+                user.set_password(password)
+                user.guest_expires_at = None
+                user.save(update_fields=["email", "first_name", "password", "guest_expires_at"])
             UserProfile.objects.create(user=user)
     except IntegrityError as exc:
         if User.objects.filter(email__iexact=email).exists():

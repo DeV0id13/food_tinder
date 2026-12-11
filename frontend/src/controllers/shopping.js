@@ -1,3 +1,4 @@
+import {hasWorkspace} from '../state/state.js';
 import {saveBlob} from '../utils/download.js';
 import {invalidateShopping} from '../utils/plans.js';
 
@@ -11,6 +12,10 @@ export class ShoppingController {
 
   resetPending() {
     this.pending.clear();
+  }
+
+  async waitForPending() {
+    await Promise.all([...this.pending.values()]);
   }
 
   invalidateShopping() {
@@ -45,7 +50,7 @@ export class ShoppingController {
   }
 
   async loadShopping(shouldRender = true, recoverMissing = true) {
-    if (!this.state.session.authenticated || !this.state.shoppingPlanId) return;
+    if (!hasWorkspace(this.state.session) || !this.state.shoppingPlanId) return;
     const planId = this.state.shoppingPlanId;
     const request = this.app.beginRequest('shopping');
     const current = () => this.app.isCurrentRequest('shopping', request)
@@ -86,12 +91,12 @@ export class ShoppingController {
   }
 
   openPlanShopping(planId) {
-    if (!this.state.session.authenticated || !planId) return;
+    if (!hasWorkspace(this.state.session) || !planId) return;
     return this.app.navigation.navigate('shopping', {shoppingPlanId: planId});
   }
 
   editableShoppingPlanId() {
-    return this.state.session.authenticated && this.state.shoppingStatus === 'ready'
+    return hasWorkspace(this.state.session) && this.state.shoppingStatus === 'ready'
       && this.state.shopping?.plan_id === this.state.shoppingPlanId
       ? this.state.shopping.plan_id : null;
   }

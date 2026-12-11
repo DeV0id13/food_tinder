@@ -213,23 +213,18 @@ class TestPreferencesAPI:
         orders = []
         guests = [APIClient(), APIClient()]
         accounts = [APIClient(), APIClient()]
+        guest_ids = [client.get("/api/v1/auth/session/").json()["id"] for client in guests]
         for client, user in zip(accounts, users, strict=True):
             client.force_login(user)
 
-        for client, user in zip([*guests, *accounts], [None, None, *users], strict=True):
+        for client, owner_id in zip(
+            [*guests, *accounts], [*guest_ids, *(user.pk for user in users)], strict=True
+        ):
             response = client.get(BASE + "feed/")
             assert response.status_code == 200
             assert response.json()["count"] == len(ids)
-            if user is None:
-                cookie = response.cookies["foodtinder_feed"]
-                assert cookie["httponly"]
-                assert cookie["samesite"] == "Lax"
-                assert not cookie["max-age"]
-                assert "sessionid" not in response.cookies
-                seed = f"guest:{cookie.value}"
-            else:
-                assert "foodtinder_feed" not in response.cookies
-                seed = f"user:{user.pk}"
+            assert "foodtinder_feed" not in response.cookies
+            seed = f"user:{owner_id}"
             expected = sorted(
                 ids,
                 key=lambda pk: (
@@ -249,10 +244,18 @@ class TestPreferencesAPI:
                 paginated.extend(item["id"] for item in page.json()["results"])
             assert paginated == order
 
-        assert (
-            guests[0].cookies["foodtinder_feed"].value != guests[1].cookies["foodtinder_feed"].value
-        )
+        assert guest_ids[0] != guest_ids[1]
         assert len(set(orders)) == 4
+
+        promoted = guests[0].post(
+            "/api/v1/auth/register/",
+            {"first_name": "Guest", "email": "promoted@example.com", "password": PASSWORD},
+            format="json",
+        )
+        assert promoted.status_code == 201
+        assert promoted.json()["id"] == guest_ids[0]
+        after = guests[0].get(BASE + "feed/").json()["results"]
+        assert tuple(item["id"] for item in after) == orders[0]
 
     def test_feed_excludes_liked_and_active_disliked_but_not_favorite(self):
         user = self.create_user()

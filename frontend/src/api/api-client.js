@@ -78,7 +78,8 @@ export class ApiClient {
   }
 
   setSession(session) {
-    this.expectedUserId = session.authenticated ? String(session.id) : 'guest';
+    this.expectedUserId = session.authenticated ? String(session.id)
+      : session.id != null ? `guest:${session.id}` : 'guest';
   }
 
   async refreshCsrf() {
@@ -96,8 +97,7 @@ export class ApiClient {
     requestHeaders.set('Accept', responseType === 'blob' ? '*/*' : 'application/json');
     const url = buildApiUrl(path, query);
     // Capture the account before an asynchronous CSRF refresh.
-    const bootstrap = ['auth/session/', 'auth/login/', 'auth/register/']
-      .some((endpoint) => url.split('?')[0] === `${API_BASE}${endpoint}`);
+    const bootstrap = url.split('?')[0] === `${API_BASE}auth/session/`;
     if (!bootstrap && this.expectedUserId !== null) {
       requestHeaders.set('X-FoodTinder-User-ID', this.expectedUserId);
     }

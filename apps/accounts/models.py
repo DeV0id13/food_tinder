@@ -13,6 +13,7 @@ from .managers import UserManager
 class User(AbstractUser):
     username = None  # type: ignore[assignment]  # Email-only login intentionally omits username.
     email = models.EmailField("email address", unique=True)
+    guest_expires_at = models.DateTimeField(null=True, blank=True, db_index=True, editable=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -25,7 +26,16 @@ class User(AbstractUser):
             models.CheckConstraint(
                 condition=~models.Q(email=""), name="accounts_user_email_not_empty"
             ),
+            models.CheckConstraint(
+                condition=models.Q(guest_expires_at__isnull=True)
+                | models.Q(is_staff=False, is_superuser=False),
+                name="accounts_guest_not_staff",
+            ),
         ]
+
+    @property
+    def is_guest(self) -> bool:
+        return self.guest_expires_at is not None
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.email = type(self).objects.normalize_email(self.email)

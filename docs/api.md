@@ -25,9 +25,10 @@ CSV выдаётся как `text/csv` с UTF-8 BOM, TXT как `text/plain` с 
    `http://localhost:8000/api/docs/`. На этом же origin можно войти через
    `POST /api/v1/auth/login/` в Swagger. Для закрытой production-документации
    сначала войдите через Django Admin.
-2. `GET /api/v1/auth/session/` выдаёт CSRF-cookie гостю и показывает текущую
-   сессию. Вход ротирует CSRF-cookie.
-3. Выполните защищённый запрос, например `PATCH /api/v1/auth/account/` с именем.
+2. `GET /api/v1/auth/session/` создаёт или восстанавливает гостевое пространство и выдаёт
+   CSRF-cookie. Гостевой ID задан, `authenticated=false`. Вход и регистрация ротируют cookie.
+3. Выполните защищённый запрос, например `PUT /api/v1/preferences/favorites/<id>/`;
+   все продуктовые функции доступны гостю. Изменение email и данных аккаунта требует регистрации.
    Браузер отправляет HttpOnly cookie сессии сам. Swagger читает текущую
    `csrftoken` перед каждым изменяющим запросом и посылает `X-CSRFToken`.
    Кнопка Authorize для cookie не нужна.

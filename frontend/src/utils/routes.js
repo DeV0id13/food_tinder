@@ -1,3 +1,4 @@
+import {hasWorkspace} from '../state/state.js';
 import {CATALOG_PAGE_SIZE, CATALOG_SORTS, COOKING_TIMES, FAVORITE_SORTS, MEAL_LABELS} from '../constants.js';
 import {parsePageOffset, parsePageSize} from '../components/recipe-pagination.js';
 
@@ -15,8 +16,8 @@ export function isAppPath(pathname) {
   return PATH_VIEWS.has(pathname.replace(/\/$/, '') || '/');
 }
 
-export function isPrivateView(view) {
-  return ['favorites', 'plans', 'shopping'].includes(view);
+export function isReturnView(view) {
+  return ['feed', 'recipes', 'favorites', 'plans', 'shopping'].includes(view);
 }
 
 export function readRoute({pathname, search}) {
@@ -56,10 +57,11 @@ export function readRoute({pathname, search}) {
     ? Number(rawPlanId) || null : null;
   if (view === 'plans') return {view, planId, planMode: planId ? 'edit' : params.get('draft') === 'new' ? 'new' : 'list'};
   if (view === 'shopping') return {view, planId};
-  return {view, next: view === 'auth' && isPrivateView(next) ? next : null, planId};
+  return {view, next: view === 'auth' && isReturnView(next) ? next : null, planId,
+    ...(view === 'auth' && next === 'plans' && params.get('draft') === 'new' ? {nextPlanMode: 'new'} : {})};
 }
 
-export function routeUrl(view, state, next, nextPlanId) {
+export function routeUrl(view, state, next, nextPlanId, nextPlanMode) {
   const params = new URLSearchParams();
   if (view === 'recipes') {
     if (state.catalogQuery) params.set('q', state.catalogQuery);
@@ -68,7 +70,7 @@ export function routeUrl(view, state, next, nextPlanId) {
     if (state.catalogSort !== 'id') params.set('sort', state.catalogSort);
     if (state.catalogPageSize !== CATALOG_PAGE_SIZE) params.set('limit', state.catalogPageSize);
     if (state.catalogPageSize !== 'all' && state.catalogOffset) params.set('offset', state.catalogOffset);
-    if (state.session.authenticated && state.catalogFavoritesOnly) params.set('favorites', '1');
+    if (hasWorkspace(state.session) && state.catalogFavoritesOnly) params.set('favorites', '1');
   }
   if (view === 'favorites') {
     const {query, meal, maxTime, sort, pageSize, offset} = state.favoriteFilters;
@@ -82,9 +84,10 @@ export function routeUrl(view, state, next, nextPlanId) {
   if (view === 'plans' && state.planMode === 'new') params.set('draft', 'new');
   if (view === 'plans' && state.planMode === 'edit') params.set('plan_id', state.activePlanId);
   if (view === 'shopping' && state.shoppingPlanId) params.set('plan_id', state.shoppingPlanId);
-  if (view === 'auth' && isPrivateView(next)) {
+  if (view === 'auth' && isReturnView(next)) {
     params.set('next', next);
     if (nextPlanId) params.set('plan_id', nextPlanId);
+    if (next === 'plans' && nextPlanMode === 'new') params.set('draft', 'new');
   }
   return (VIEW_PATHS[view] ?? '/') + (params.size ? `?${params}` : '');
 }

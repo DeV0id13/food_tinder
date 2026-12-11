@@ -115,7 +115,7 @@ def test_deploy_heredoc_passes_no_stdin_to_checks(tmp_path, permission_status):
         "sudo",
         """#!/bin/sh
 case " $* " in
-  *" ps --status running --services "*) printf 'postgres\nweb\nproxy\n' ;;
+  *" ps --status running --services "*) printf 'postgres\nweb\nproxy\nguest-cleanup\n' ;;
   *" run --rm "*)
     if read -r unexpected; then
       printf 'Deploy run inherited the script stdin\n' >&2

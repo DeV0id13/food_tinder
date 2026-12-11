@@ -26,7 +26,11 @@ def test_anonymous_session(client):
     assert "csrftoken" not in client.cookies
     response = client.get("/api/v1/auth/session/")
     assert response.status_code == 200
-    assert response.json() == {"authenticated": False, "id": None, "email": None}
+    data = response.json()
+    assert data == {"authenticated": False, "id": data["id"], "email": None}
+    assert get_user_model().objects.get(pk=data["id"]).is_guest
+    assert client.get("/api/v1/auth/session/").json() == data
+    assert response.cookies["sessionid"]["httponly"]
     assert "no-store" in response["Cache-Control"]
     assert response.cookies["csrftoken"].value
 

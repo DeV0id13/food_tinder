@@ -7,3 +7,7 @@
 
 # FT-36: synthetic password in the original isolated rate-limit test fixture.
 5e287ef035d852f50034543d26d9d4869d8311eb:tests/accounts/test_rate_limit.py:generic-api-key:60
+
+# Guest-first: the intentionally invalid password literal in an isolated integration
+# test was replaced by "wrong"; allow only the historical synthetic fixture finding.
+d2ed968e02dde79b6c5baa14806b60413c32970a:tests/test_frontend_integration.py:generic-api-key:156

@@ -1,3 +1,4 @@
+import {hasWorkspace} from '../state/state.js';
 import {renderRecipeTile} from '../components/recipe-card.js';
 import {renderRecipeFilters} from '../components/recipe-filters.js';
 import {CATALOG_SORTS} from '../constants.js';
@@ -34,7 +35,7 @@ export function renderCatalogResults(state) {
 }
 
 export function renderRecipesView(state) {
-  const signedIn = state.session.authenticated;
+  const workspace = hasWorkspace(state.session);
   return `<header class="page-heading"><h1>Все рецепты</h1></header>
     ${renderRecipeFilters('catalog', {
       query: state.catalogQuery, meal: state.catalogMeal, maxTime: state.catalogMaxTime,
@@ -43,9 +44,9 @@ export function renderRecipesView(state) {
         ${Object.entries(CATALOG_SORTS).map(([value, label]) => `<option value="${value}" ${state.catalogSort === value ? 'selected' : ''}>${label}</option>`).join('')}
       </select></label>
       <label class="catalog-favorites"><input type="checkbox" data-change="catalog-favorites" aria-controls="recipe-results"
-        ${signedIn && state.catalogFavoritesOnly ? 'checked' : ''}
-        ${signedIn ? '' : 'disabled aria-describedby="catalog-sign-in"'} /> Только избранные</label>`,
-      note: signedIn ? '' : `<p id="catalog-sign-in"><button class="text-button" data-action="navigate" data-view="auth">Войдите</button>, чтобы фильтровать избранное.</p>`,
+        ${workspace && state.catalogFavoritesOnly ? 'checked' : ''}
+        ${workspace ? '' : 'disabled aria-describedby="catalog-sign-in"'} /> Только избранные</label>`,
+      note: workspace ? '' : `<p id="catalog-sign-in"><button class="text-button" data-action="retry-session">Повторить подключение</button>, чтобы фильтровать избранное.</p>`,
       summaryExtra: renderPageSize('catalog', state.catalogPageSize),
       count: catalogSearchCount(state), results: renderCatalogResults(state),
     })}`;

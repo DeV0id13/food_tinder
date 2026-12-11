@@ -1,3 +1,4 @@
+import {hasWorkspace} from '../state/state.js';
 import {ApiError} from '../api/errors.js';
 import {generatePlanSlots} from '../utils/auto-plan.js';
 import {PlanTransfer} from '../components/plan-transfer.js';
@@ -74,7 +75,7 @@ export class PlansController {
   }
 
   editablePlanId() {
-    if (!this.state.session.authenticated || this.state.activePlanStatus !== 'ready') return null;
+    if (!hasWorkspace(this.state.session) || this.state.activePlanStatus !== 'ready') return null;
     const {planDraft, planMode, activePlanId} = this.state;
     if (!planDraft) return null;
     if (planMode === 'new' && !planDraft.plan.id) return 0;
@@ -82,7 +83,7 @@ export class PlansController {
   }
 
   async loadPlans(shouldRender = true) {
-    if (!this.state.session.authenticated) return;
+    if (!hasWorkspace(this.state.session)) return;
     const request = this.app.beginRequest('plans');
     const current = () => this.app.isCurrentRequest('plans', request);
     if (this.state.error === this.state.plansError) this.state.error = null;
@@ -105,7 +106,7 @@ export class PlansController {
   }
 
   async loadActivePlan(shouldRender = true) {
-    if (!this.state.session.authenticated || !this.state.activePlanId) return;
+    if (!hasWorkspace(this.state.session) || !this.state.activePlanId) return;
     this.transfer.cancel();
     const planId = Number(this.state.activePlanId);
     const request = this.app.beginRequest('active-plan');
@@ -446,7 +447,7 @@ export class PlansController {
   }
 
   async duplicatePlan(planId) {
-    if (!this.state.session.authenticated || this.state.planMode !== 'list'
+    if (!hasWorkspace(this.state.session) || this.state.planMode !== 'list'
       || !this.state.plans?.some(({id}) => id === planId) || this.state.busy) return;
     const userId = this.state.session.id;
     if (this.planDrafts.get(userId, null)?.dirty
@@ -489,7 +490,7 @@ export class PlansController {
 
   async savePlan({focus = true} = {}) {
     const {planDraft, session} = this.state;
-    if (this.dialog.open || this.state.view !== 'plans' || !session.authenticated || !planDraft
+    if (this.dialog.open || this.state.view !== 'plans' || !hasWorkspace(session) || !planDraft
       || this.editablePlanId() === null || this.state.busy) return;
     const {plan} = planDraft;
     const context = this.app.account.sessionContext();
@@ -562,7 +563,7 @@ export class PlansController {
   }
 
   async deletePlan(planId) {
-    if (!this.state.session.authenticated || !this.state.plans?.some(({id}) => id === planId) || this.state.busy) return;
+    if (!hasWorkspace(this.state.session) || !this.state.plans?.some(({id}) => id === planId) || this.state.busy) return;
     const context = this.app.account.sessionContext();
     if (!await this.app.navigation.askConfirmation('Удалить рацион и все блюда в нём?', 'Удалить рацион')) return;
     await this.app.runMutation('delete-plan', async () => {

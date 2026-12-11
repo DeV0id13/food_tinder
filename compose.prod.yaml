@@ -37,6 +37,26 @@ services:
         condition: service_healthy
     networks: [internal]
     logging: *bounded_logs
+  guest-cleanup:
+    image: ghcr.io/dev0id13/food_tinder-backend:${IMAGE_TAG:?Required}
+    restart: unless-stopped
+    env_file: .env.prod
+    cpus: 0.15
+    mem_limit: 192m
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        trap 'exit 0' TERM INT
+        while :; do
+          python manage.py purge_expired_guests
+          sleep 3600 & wait $!
+        done
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+    logging: *bounded_logs
   proxy:
     image: ghcr.io/dev0id13/food_tinder-frontend:${IMAGE_TAG:?Required}
     restart: unless-stopped

@@ -4,11 +4,13 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.accounts.guests import GUEST_SESSION_KEY
 from apps.accounts.models import UserProfile
 
 pytestmark = pytest.mark.django_db
@@ -38,8 +40,11 @@ def create_user(email="reader@example.com"):
     return get_user_model().objects.create_user(email=email, password=PASSWORD)
 
 
-def test_register_creates_user_and_profile_without_login():
+def test_register_promotes_guest_in_place_and_logs_in():
     client = csrf_client()
+    guest_id = client.get(f"{BASE}session/").json()["id"]
+    old_session = client.cookies["sessionid"].value
+    old_csrf = client.cookies["csrftoken"].value
     response = client.post(
         f"{BASE}register/",
         {"first_name": "Иван", "email": " Reader@Example.COM ", "password": PASSWORD},
@@ -49,21 +54,35 @@ def test_register_creates_user_and_profile_without_login():
 
     assert response.status_code == 201
     user = get_user_model().objects.get(email="reader@example.com")
-    assert response.json() == {"id": user.pk, "email": user.email, "first_name": "Иван"}
+    assert user.pk == guest_id
+    assert response.json() == {
+        "authenticated": True,
+        "id": user.pk,
+        "email": user.email,
+        "first_name": "Иван",
+    }
+    assert not user.is_guest
+    assert client.cookies["sessionid"].value != old_session
+    assert client.cookies["csrftoken"].value != old_csrf
+    assert GUEST_SESSION_KEY not in client.session
     assert user.first_name == "Иван"
     assert user.check_password(PASSWORD)
     assert user.password != PASSWORD
     assert UserProfile.objects.filter(user=user).exists()
     assert "no-store" in response["Cache-Control"]
     assert client.get(f"{BASE}session/").json() == {
-        "authenticated": False,
-        "id": None,
-        "email": None,
+        "authenticated": True,
+        "id": user.pk,
+        "email": user.email,
     }
+    old_browser = APIClient()
+    old_browser.cookies["sessionid"] = old_session
+    assert old_browser.get(f"{BASE}account/").status_code == 403
 
 
-def test_register_rolls_back_user_when_profile_creation_fails():
+def test_register_rolls_back_guest_promotion_when_profile_creation_fails():
     client = csrf_client()
+    guest_id = client.get(f"{BASE}session/").json()["id"]
     with patch("apps.accounts.services.UserProfile.objects.create", side_effect=RuntimeError):
         with pytest.raises(RuntimeError):
             client.post(
@@ -72,7 +91,8 @@ def test_register_rolls_back_user_when_profile_creation_fails():
                 format="json",
                 **csrf_header(client),
             )
-    assert not get_user_model().objects.exists()
+    assert get_user_model().objects.get(pk=guest_id).is_guest
+    assert not get_user_model().objects.filter(guest_expires_at__isnull=True).exists()
     assert not UserProfile.objects.exists()
 
 
@@ -87,29 +107,26 @@ def test_duplicate_email_with_different_case_is_field_error():
     )
     assert response.status_code == 400
     assert set(response.json()) == {"email"}
-    assert get_user_model().objects.count() == 1
+    assert get_user_model().objects.filter(guest_expires_at__isnull=True).count() == 1
 
 
 def test_case_insensitive_db_constraint_error_is_mapped_to_email():
     # bulk_create bypasses User.save(), leaving mixed case to exercise lower(email).
     get_user_model().objects.bulk_create([get_user_model()(email="Reader@Example.COM")])
     client = csrf_client()
-    with patch.object(
-        get_user_model().objects,
-        "create_user",
-        wraps=get_user_model().objects.create_user,
-    ) as create:
-        response = client.post(
-            f"{BASE}register/",
-            {"first_name": "Иван", "email": "reader@example.com", "password": PASSWORD},
-            format="json",
-            **csrf_header(client),
-        )
+    guest_id = client.get(f"{BASE}session/").json()["id"]
+    response = client.post(
+        f"{BASE}register/",
+        {"first_name": "Иван", "email": "reader@example.com", "password": PASSWORD},
+        format="json",
+        **csrf_header(client),
+    )
 
-    assert create.called  # The database constraint, including a race, reaches the API handler.
+    # The unique constraint rolls back promotion without discarding the guest.
+    assert get_user_model().objects.get(pk=guest_id).is_guest
     assert response.status_code == 400
     assert set(response.json()) == {"email"}
-    assert get_user_model().objects.count() == 1
+    assert get_user_model().objects.filter(guest_expires_at__isnull=True).count() == 1
 
 
 @pytest.mark.parametrize("password", ["short", "alllowercase_123", "Valid_pass123!"])
@@ -123,7 +140,7 @@ def test_register_rejects_invalid_password(password):
     )
     assert response.status_code == 400
     assert "password" in response.json()
-    assert not get_user_model().objects.exists()
+    assert not get_user_model().objects.filter(guest_expires_at__isnull=True).exists()
 
 
 def test_anonymous_register_requires_csrf():
@@ -382,7 +399,7 @@ def test_register_requires_nonblank_first_name(name):
     )
     assert response.status_code == 400
     assert "first_name" in response.json()
-    assert not get_user_model().objects.exists()
+    assert not get_user_model().objects.filter(guest_expires_at__isnull=True).exists()
 
 
 def test_account_name_updates_are_private_and_require_csrf():
@@ -527,3 +544,61 @@ def test_stale_browser_identity_cannot_read_or_change_another_account():
     client.logout()
     assert client.get(f"{BASE}session/", **expected).status_code == 403
     assert client.get(f"{BASE}session/", HTTP_X_FOODTINDER_USER_ID="guest").status_code == 200
+
+
+def test_guest_expiry_renews_and_expired_data_is_removed_without_touching_accounts():
+    registered = create_user()
+    client = csrf_client()
+    guest_id = client.get(f"{BASE}session/").json()["id"]
+    guest = get_user_model().objects.get(pk=guest_id)
+    assert guest.is_guest
+    assert not guest.has_usable_password()
+    assert not guest.is_staff
+    assert guest.guest_expires_at > timezone.now() + timedelta(days=29)
+
+    get_user_model().objects.filter(pk=guest_id).update(
+        guest_expires_at=timezone.now() + timedelta(minutes=5)
+    )
+    assert client.get(f"{BASE}session/").json()["id"] == guest_id
+    guest.refresh_from_db()
+    assert guest.guest_expires_at > timezone.now() + timedelta(days=29)
+
+    get_user_model().objects.filter(pk=guest_id).update(
+        guest_expires_at=timezone.now() - timedelta(seconds=1)
+    )
+    stale = {"HTTP_X_FOODTINDER_USER_ID": f"guest:{guest_id}"}
+    assert client.get("/api/v1/preferences/favorites/", **stale).status_code == 403
+    new_id = client.get(f"{BASE}session/").json()["id"]
+    assert new_id != guest_id
+    assert not get_user_model().objects.filter(pk=guest_id).exists()
+
+    get_user_model().objects.filter(pk=new_id).update(
+        guest_expires_at=timezone.now() - timedelta(seconds=1)
+    )
+    call_command("purge_expired_guests")
+    assert not get_user_model().objects.filter(pk=new_id).exists()
+    assert get_user_model().objects.filter(pk=registered.pk).exists()
+
+
+def test_guest_headers_are_not_credentials_and_cannot_promote_another_guest():
+    first = csrf_client()
+    second = csrf_client()
+    first_id = first.get(f"{BASE}session/").json()["id"]
+    second_id = second.get(f"{BASE}session/").json()["id"]
+    assert first_id != second_id
+    stale = {"HTTP_X_FOODTINDER_USER_ID": f"guest:{first_id}"}
+    assert second.get("/api/v1/preferences/favorites/", **stale).status_code == 403
+    response = second.post(
+        f"{BASE}register/",
+        {"first_name": "Wrong", "email": "wrong@example.com", "password": PASSWORD},
+        format="json",
+        **csrf_header(second),
+        **stale,
+    )
+    assert response.status_code == 403
+    assert (
+        get_user_model()
+        .objects.filter(pk__in=[first_id, second_id], guest_expires_at__isnull=False)
+        .count()
+        == 2
+    )

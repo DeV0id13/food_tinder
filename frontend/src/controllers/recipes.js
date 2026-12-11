@@ -1,11 +1,10 @@
 import {renderRecipeDetail} from '../components/recipe-card.js';
 import {CATALOG_PAGE_SIZES} from '../constants.js';
-import {setFavorites} from '../state/state.js';
+import {hasWorkspace, setFavorites} from '../state/state.js';
 import {renderStatus} from '../utils/dom.js';
 import {UNDO_WINDOW_MS} from '../utils/swipe-notice.js';
 import {favoritePage, favoriteSearchCount, renderFavoriteResults} from '../views/favorites-view.js';
 import {catalogSearchCount, renderCatalogResults} from '../views/recipes-view.js';
-import {visibleFeedRecipes} from '../views/feed-view.js';
 
 export class RecipesController {
   constructor(app) {
@@ -57,27 +56,14 @@ export class RecipesController {
     this.swipeTimer?.unref?.();
   }
 
-  async loadFeed(shouldRender = true, {continueGuest = false} = {}) {
+  async loadFeed(shouldRender = true) {
     const request = this.app.beginRequest('feed');
     const current = () => this.app.isCurrentRequest('feed', request);
     this.state.feedStatus = 'loading';
     if (shouldRender) this.app.render();
     try {
-      let feed = continueGuest && !request.session.authenticated && this.state.feed
-        ? this.state.feed : await this.app.api.getFeed();
+      const feed = await this.app.api.getFeed();
       if (!current()) return;
-      if (!request.session.authenticated) {
-        const visited = new Set();
-        while (feed.next && !feed.results.some(({id}) => !this.state.guestHidden.has(id))) {
-          if (visited.has(feed.next)) throw new Error('Pagination returned the same page twice.');
-          visited.add(feed.next);
-          const page = await this.app.api.getFeed(feed.next);
-          if (!current()) return;
-          // Keep the previous page so Undo can restore the last hidden recipe.
-          const recipes = new Map([...feed.results, ...page.results].map((recipe) => [recipe.id, recipe]));
-          feed = {...page, results: [...recipes.values()]};
-        }
-      }
       this.state.feed = feed;
       this.state.feedStatus = 'ready';
     } catch (error) {
@@ -144,7 +130,7 @@ export class RecipesController {
     try {
       const page = await this.app.api.getRecipes({
         query: state.catalogQuery.trim(), meal: state.catalogMeal, maxTime: state.catalogMaxTime,
-        favorites: state.session.authenticated && state.catalogFavoritesOnly, sort: state.catalogSort,
+        favorites: hasWorkspace(state.session) && state.catalogFavoritesOnly, sort: state.catalogSort,
         offset: state.catalogOffset, pageSize: state.catalogPageSize, signal: abort.signal,
       });
       if (!current()) return;
@@ -169,7 +155,7 @@ export class RecipesController {
   }
 
   async loadFavorites(shouldRender = true) {
-    if (!this.state.session.authenticated) return;
+    if (!hasWorkspace(this.state.session)) return;
     const request = this.app.beginRequest('favorites');
     const current = () => this.app.isCurrentRequest('favorites', request);
     this.state.favoritesStatus = 'loading';
@@ -229,31 +215,7 @@ export class RecipesController {
   async swipe(recipeId, action) {
     if (this.state.busy) return;
     const context = this.app.account.sessionContext();
-    if (!this.state.session.authenticated) {
-      if (action === 'dislike') {
-        let completed = false;
-        await this.app.runMutation(`recipe-${recipeId}`, async () => {
-          const outgoing = this.app.motion.leaveFeed(recipeId, action);
-          if (outgoing) await outgoing.finished.catch(() => {});
-          if (!this.app.account.isCurrentSession(context)) return;
-          this.state.guestHidden.add(recipeId);
-          this.state.lastSwipe = {recipeId, message: 'Скрыто до перезагрузки', deadline: this.app.now() + UNDO_WINDOW_MS};
-          completed = true;
-        });
-        if (!completed || !this.app.account.isCurrentSession(context)) return;
-        this.app.motion.enterFeed(recipeId);
-        this.focusUndo();
-        if (this.state.feed?.next && !visibleFeedRecipes(this.state).length) {
-          await this.loadFeed(true, {continueGuest: true});
-          if (this.app.account.isCurrentSession(context) && this.state.lastSwipe?.recipeId === recipeId) {
-            this.app.motion.enterFeed(recipeId);
-            this.focusUndo();
-          }
-        }
-        return;
-      }
-      return this.app.account.showAuth('Войдите, чтобы сохранить выбранный рецепт.', {action: 'like', recipeId});
-    }
+    if (!hasWorkspace(this.state.session)) return this.app.account.retrySession();
     let succeeded = false;
     await this.app.runMutation(`recipe-${recipeId}`, async () => {
       const result = await this.app.api.swipe(recipeId, action);
@@ -300,14 +262,7 @@ export class RecipesController {
     const swipe = this.state.lastSwipe;
     if (!swipe || this.state.busy) return;
     const context = this.app.account.sessionContext();
-    if (!context.authenticated) {
-      this.state.guestHidden.delete(swipe.recipeId);
-      this.clearSwipeNotice();
-      this.app.render();
-      this.app.toast('Действие отменено');
-      this.focusFeedRecipe();
-      return;
-    }
+    if (!hasWorkspace(this.state.session)) return this.app.account.retrySession();
     let completed = false;
     await this.app.runMutation('undo-swipe', async () => {
       let message = 'Действие отменено';
@@ -347,15 +302,13 @@ export class RecipesController {
     button.setAttribute('aria-pressed', String(selected));
     button.setAttribute('aria-label', label);
     button.title = label;
-    button.disabled = Boolean(this.state.busy || (this.state.session.authenticated
+    button.disabled = Boolean(this.state.busy || (hasWorkspace(this.state.session)
       && this.state.favoritesStatus === 'loading'));
   }
 
   async toggleFavorite(recipeId, {desired} = {}) {
     if (this.state.busy) return;
-    if (!this.state.session.authenticated) {
-      return this.app.account.showAuth('Войдите, чтобы сохранить выбранный рецепт.', {action: 'favorite', recipeId});
-    }
+    if (!hasWorkspace(this.state.session)) return this.app.account.retrySession();
     const selected = Boolean(this.isFavoriteRecipe(recipeId));
     const shouldFavorite = desired ?? !selected;
     if (desired !== undefined && selected === desired) return;

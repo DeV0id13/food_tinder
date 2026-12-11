@@ -45,16 +45,14 @@ test('real proxy persists favorites and plans across independent sessions and ex
   let recipe;
   let authenticated = false;
   try {
-    assert.equal((await api.getSession()).authenticated, false);
+    const guest = await api.getSession();
+    assert.equal(guest.authenticated, false);
+    assert.ok(guest.id);
     const {results: recipes} = await api.getRecipes();
     assert.ok(recipes.length, 'Import reviewed recipes or create them in Django Admin before this check.');
     recipe = recipes[0];
     const detail = await api.getRecipe(recipe.id);
     assert.ok(detail.ingredients.length);
-    await api.register({...account, first_name: 'Тест'});
-    assert.equal((await api.getSession()).authenticated, false, 'Registration must not log in.');
-    assert.equal((await api.login(account)).authenticated, true);
-    authenticated = true;
     await api.setFavorite(recipe.id, true);
     assert.ok((await api.getFavorites()).some(({id}) => id === recipe.id));
     assert.ok((await api.collectAll('preferences/feed/')).some(({id}) => id === recipe.id));
@@ -87,8 +85,12 @@ test('real proxy persists favorites and plans across independent sessions and ex
       assert.ok(text.includes(updated.items[0].quantity));
     }
 
+    const registered = await api.register({...account, first_name: 'Тест'});
+    assert.equal(registered.authenticated, true);
+    assert.equal(registered.id, guest.id);
+    authenticated = true;
     assert.equal((await otherBrowser.getSession()).authenticated, false);
-    await assert.rejects(otherBrowser.getPlan(planId), {status: 403});
+    await assert.rejects(otherBrowser.getPlan(planId), {status: 404});
     await otherBrowser.login(account);
     assert.ok((await otherBrowser.getFavorites()).some(({id}) => id === recipe.id));
     assert.equal((await otherBrowser.getPlans()).length, 3);
@@ -97,7 +99,6 @@ test('real proxy persists favorites and plans across independent sessions and ex
 
     const unrelatedAccount = {...account, email: `ft06-other-${randomUUID()}@example.test`};
     await unrelated.register({...unrelatedAccount, first_name: 'Другой'});
-    await unrelated.login(unrelatedAccount);
     assert.deepEqual(await unrelated.getFavorites(), []);
     assert.deepEqual(await unrelated.getPlans(), []);
     await assert.rejects(unrelated.getPlan(planId), {status: 404});
@@ -126,15 +127,15 @@ test('real proxy persists favorites and plans across independent sessions and ex
     }
   }
   assert.equal((await api.getSession()).authenticated, false);
-  await assert.rejects(api.getPlans(), {status: 403});
+  assert.deepEqual(await api.getPlans(), []);
 });
 
 test('the editor keeps drops local on leave and only saves the accepted draft to PostgreSQL', async () => {
   const api = browserApi();
   const otherBrowser = browserApi();
   const account = {email: `ft12-smoke-${randomUUID()}@example.test`, password: `LocalCheck_9${randomUUID().replaceAll('-', '')}`};
+  await api.getSession();
   await api.register({...account, first_name: 'Редактор'});
-  await api.login(account);
   await otherBrowser.login(account);
   let id;
   try {

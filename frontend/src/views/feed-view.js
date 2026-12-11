@@ -3,7 +3,7 @@ import {renderStatus} from '../utils/dom.js';
 import {counted} from '../utils/format.js';
 
 export function visibleFeedRecipes(state) {
-  return (state.feed?.results || []).filter(({id}) => !state.guestHidden.has(id));
+  return state.feed?.results || [];
 }
 
 export function renderFeedView(state) {
@@ -17,16 +17,14 @@ export function renderFeedView(state) {
   if (!recipes.length) {
     return renderStatus({
       title: 'В ленте пока пусто',
-      text: state.session.authenticated
-        ? 'Другие блюда можно найти в каталоге.'
-        : 'Скрытые рецепты вернутся после перезагрузки.',
+      text: 'Другие блюда можно найти в каталоге. Временно скрытые рецепты вернутся позже.',
       action: 'open-recipes',
       actionLabel: 'Открыть все рецепты',
     });
   }
   const [recipe, ...upNext] = recipes;
   const total = state.feed.count ?? state.feed.results.length;
-  const remaining = Math.max(recipes.length, total - (state.session.authenticated ? 0 : state.guestHidden.size));
+  const remaining = Math.max(recipes.length, total);
   return `<div class="feed-layout">
       <p class="feed-remaining" role="status">В ленте: ${counted(remaining, 'рецепт', 'рецепта', 'рецептов')}</p>
       ${renderFeatureRecipe(recipe, {

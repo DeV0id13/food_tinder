@@ -51,7 +51,7 @@ export function renderShell(state, library) {
         <nav class="site-nav" aria-label="Основная навигация">
           ${NAV_ITEMS.map(([view, label]) => `<button class="nav-item" data-action="navigate" data-view="${view}"${state.busy === 'save-plan' ? ' disabled' : ''}${state.view === view ? ' aria-current="page"' : ''}>${label}<span class="nav-underline" aria-hidden="true"></span></button>`).join('')}
         </nav>
-        <button class="account-button" data-action="navigate" data-view="auth"${state.busy === 'save-plan' ? ' disabled' : ''}${state.view === 'auth' ? ' aria-current="page"' : ''}>
+        <button class="account-button" title="${state.session.authenticated ? 'Аккаунт' : 'Гостевой режим — войти или зарегистрироваться'}" data-action="navigate" data-view="auth"${state.busy === 'save-plan' ? ' disabled' : ''}${state.view === 'auth' ? ' aria-current="page"' : ''}>
           ${state.session.authenticated ? 'Аккаунт' : 'Войти'}<span class="nav-underline" aria-hidden="true"></span>
         </button>
       </header>

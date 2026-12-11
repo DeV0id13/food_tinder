@@ -1,3 +1,4 @@
+import {hasWorkspace} from '../state/state.js';
 import {picture} from '../components/recipe-card.js';
 import {DURATIONS, MEALS} from '../constants.js';
 import {buildPlanDays, dailyMeals, planProgress, planRange, planTitle} from '../utils/plans.js';
@@ -167,8 +168,9 @@ function planEditor(state, library) {
 }
 
 export function renderPlansView(state, library = {query: '', open: true}) {
-  if (!state.session.authenticated) {
-    return renderStatus({title: 'Рационы доступны после входа', text: 'Для рациона можно выбрать блюда из избранного.', action: 'show-auth', actionLabel: 'Войти'});
+  if (!hasWorkspace(state.session)) {
+    return renderStatus({kind: 'error', title: 'Не удалось открыть гостевое пространство',
+      action: 'retry-session', actionLabel: 'Повторить'});
   }
   if (state.planMode === 'list') {
     if (state.plansStatus === 'loading' || state.plansStatus === 'idle') {
