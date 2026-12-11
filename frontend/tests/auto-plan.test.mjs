@@ -123,3 +123,11 @@ test('auto-fill respects different meals each day including a day off', () => {
   assert.deepEqual(result.slots.map(({day_index, meal_type}) => [day_index, meal_type]),
     [[0, 'breakfast'], [0, 'lunch'], [2, 'dinner']]);
 });
+
+test('auto-fill reassigns flexible recipes to avoid unnecessary repeats across slots', () => {
+  const result = generatePlanSlots(plan(1, ['breakfast', 'lunch']), [
+    favorite(1, ['breakfast', 'lunch']), favorite(2, ['breakfast']),
+  ]);
+  assert.equal(result.repeated, 0);
+  assert.deepEqual(result.slots.map(({recipe_id}) => recipe_id), [2, 1]);
+});
