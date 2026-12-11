@@ -13,17 +13,17 @@ test('logout resolves as guest after the confirmed POST without depending on GET
   assert.deepEqual(calls, ['auth/logout/']);
 });
 
-test('login explicitly refreshes session after the unsafe request', async () => {
+test('login uses the confirmed POST session even if a subsequent GET would fail', async () => {
   const calls = [];
   const client = {
-    async request(path, options = {}) {
-      calls.push({path, options});
-      if (path === 'auth/login/') return {authenticated: true, id: 9, email: 'old@example.com'};
+    async request(path) {
+      calls.push(path);
+      if (path !== 'auth/login/') throw new Error('offline');
       return {authenticated: true, id: 9, email: 'fresh@example.com'};
     },
   };
   const session = await new RealApi(client).login({email: 'fresh@example.com', password: 'StrongPass_1'});
-  assert.deepEqual(calls.map(({path}) => path), ['auth/login/', 'auth/session/']);
+  assert.deepEqual(calls, ['auth/login/']);
   assert.deepEqual(session, {authenticated: true, id: 9, email: 'fresh@example.com'});
 });
 

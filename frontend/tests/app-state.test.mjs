@@ -1517,3 +1517,23 @@ test('guest feed skips locally hidden pages when returning to the feed', async (
   assert.match(app.root.innerHTML, /Новый рецепт/);
   assert.doesNotMatch(app.root.innerHTML, /Скрытый рецепт/);
 });
+
+test('session mismatch clears old private state without replaying the rejected write', async () => {
+  let writes = 0;
+  const app = createApp({
+    updateAccount: async () => {
+      writes++;
+      throw new ApiError({type: 'auth', status: 403, details: {code: 'session_changed'}});
+    },
+    getSession: async () => userB,
+    getAccount: async () => ({first_name: 'New account', last_name: '', email: userB.email}),
+  });
+  Object.assign(app.state, {initialLoading: false, view: 'auth', accountStatus: 'ready'});
+  setFavorites(app.state, [{id: 11}]);
+  await app.account.updateAccountNames({first_name: 'Old account'});
+  assert.equal(writes, 1);
+  assert.equal(app.state.session.id, userB.id);
+  assert.equal(app.state.favorites, null);
+  assert.equal(app.state.account.email, userB.email);
+  assert.match(app.messages.at(-1), /Сессия изменилась/);
+});

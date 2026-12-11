@@ -144,3 +144,26 @@ test('429 displays a safe retry message and never retries the submitted POST', a
     });
   }
 });
+
+test('session-bound requests include the expected account, not auth bootstrap requests', async () => {
+  const sent = [];
+  const client = new ApiClient({
+    cookieReader: () => 'csrftoken=token',
+    fetchImpl: async (url, options) => {
+      sent.push([url, options.headers.get('X-FoodTinder-User-ID')]);
+      return new Response(null, {status: 204});
+    },
+  });
+  client.setSession({authenticated: true, id: 12});
+  await client.request('auth/account/');
+  await client.request('auth/account/', {method: 'PATCH', body: {first_name: 'Name'}});
+  await client.request('auth/session/');
+  await client.request('auth/login/', {method: 'POST', body: {}});
+  client.setSession({authenticated: false, id: null});
+  await client.request('preferences/feed/');
+  assert.deepEqual(sent, [
+    ['/api/v1/auth/account/', '12'], ['/api/v1/auth/account/', '12'],
+    ['/api/v1/auth/session/', null], ['/api/v1/auth/login/', null],
+    ['/api/v1/preferences/feed/', 'guest'],
+  ]);
+});

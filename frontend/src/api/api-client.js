@@ -74,6 +74,11 @@ export class ApiClient {
     this.fetchImpl = fetchImpl;
     this.cookieReader = cookieReader;
     this.csrfRequest = null;
+    this.expectedUserId = null;
+  }
+
+  setSession(session) {
+    this.expectedUserId = session.authenticated ? String(session.id) : 'guest';
   }
 
   async refreshCsrf() {
@@ -89,6 +94,13 @@ export class ApiClient {
     const normalizedMethod = method.toUpperCase();
     const requestHeaders = new Headers(headers);
     requestHeaders.set('Accept', responseType === 'blob' ? '*/*' : 'application/json');
+    const url = buildApiUrl(path, query);
+    // Capture the account before an asynchronous CSRF refresh.
+    const bootstrap = ['auth/session/', 'auth/login/', 'auth/register/']
+      .some((endpoint) => url.split('?')[0] === `${API_BASE}${endpoint}`);
+    if (!bootstrap && this.expectedUserId !== null) {
+      requestHeaders.set('X-FoodTinder-User-ID', this.expectedUserId);
+    }
 
     if (!SAFE_METHODS.has(normalizedMethod) && !skipCsrf) {
       let csrfToken = readCookie('csrftoken', this.cookieReader());
@@ -110,7 +122,7 @@ export class ApiClient {
 
     let response;
     try {
-      response = await this.fetchImpl(buildApiUrl(path, query), {
+      response = await this.fetchImpl(url, {
         method: normalizedMethod,
         credentials: 'include',
         headers: requestHeaders,

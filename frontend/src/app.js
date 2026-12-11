@@ -18,6 +18,7 @@ export class FoodTinderApp {
     this.browser = browser;
     this.now = now;
     this.state = createInitialState();
+    this.api.setSession?.(this.state.session);
     this.initializingSession = false;
     this.requestVersions = new Map();
     this.toastTimer = null;
@@ -106,7 +107,11 @@ export class FoodTinderApp {
         const session = await this.api.getSession();
         if (!current()) return normalized;
         this.account.setSession(session);
-        this.render();
+        if (normalized.details?.code === 'session_changed') {
+          // Never replay the rejected operation against the newly active account.
+          await this.navigation.commitNavigation('auth', {replace: true});
+          this.toast('Сессия изменилась в другой вкладке. Проверьте аккаунт и повторите действие.');
+        } else this.render();
       } catch {
         // Keep the original actionable error; show API errors without replacing server data.
       }
