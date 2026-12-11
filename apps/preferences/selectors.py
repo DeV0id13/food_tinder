@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import Exists, OuterRef, QuerySet, Subquery
+from django.db.models import CharField, Exists, OuterRef, QuerySet, Subquery, Value
+from django.db.models.functions import MD5, Cast, Concat
 from django.utils import timezone as django_timezone
 
 from apps.accounts.models import User
@@ -23,7 +24,7 @@ def favorite_recipe_ids(*, user_id: int, recipe_ids: set[int]) -> set[int]:
     )
 
 
-def feed_recipes(user: User | AnonymousUser) -> QuerySet[Recipe]:
+def feed_recipes(user: User | AnonymousUser, *, seed: str) -> QuerySet[Recipe]:
     now = django_timezone.now()
     queryset = Recipe.objects.filter(is_active=True)
 
@@ -34,7 +35,10 @@ def feed_recipes(user: User | AnonymousUser) -> QuerySet[Recipe]:
             has_active_dislike=Exists(own_states.filter(disliked_until__gt=now)),
         ).filter(has_like=False, has_active_dislike=False)
 
-    return queryset.order_by("id")
+    # The built-in MD5 function is used only for ordering, not for security.
+    # A stable seed keeps the permutation consistent across paginated requests.
+    rank = MD5(Concat(Value(f"feed:{seed}:"), Cast("pk", CharField())))
+    return queryset.alias(feed_rank=rank).order_by("feed_rank", "pk")
 
 
 def favorite_recipes(user: User) -> QuerySet[Recipe]:

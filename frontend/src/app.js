@@ -1,6 +1,7 @@
 import {ApiError} from './api/errors.js';
 import {createInitialState, defaultCatalogFilters, defaultFavoriteFilters} from './state/state.js';
 import {readRoute} from './utils/routes.js';
+import {InterfaceMotion} from './utils/motion.js';
 import {renderShell} from './views/shell.js';
 import {renderLibraryResults} from './views/plan-library.js';
 import {AccountController} from './controllers/account.js';
@@ -23,6 +24,8 @@ export class FoodTinderApp {
     this.requestVersions = new Map();
     this.toastTimer = null;
     this.mutation = null;
+    this.motion = new InterfaceMotion(root, browser);
+    this.renderedSwipe = null;
     this.account = new AccountController(this);
     this.recipes = new RecipesController(this);
     this.plans = new PlansController(this);
@@ -42,8 +45,13 @@ export class FoodTinderApp {
     this.recipes.expireSwipeNotice();
     this.navigation.watchUnsavedChanges();
     const {options, scroll} = this.plans.prepareRender();
+    const previousNav = this.motion.captureNavigation(this.state.view);
     this.root.innerHTML = renderShell(this.state, options);
     this.plans.restoreRender(scroll);
+    this.motion.animateNavigation(previousNav);
+    this.motion.sync();
+    if (this.state.lastSwipe && this.state.lastSwipe !== this.renderedSwipe) this.motion.notice();
+    this.renderedSwipe = this.state.lastSwipe;
     this.recipes.updateSwipeNotice();
   }
 

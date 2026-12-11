@@ -1,7 +1,7 @@
 import {picture} from '../components/recipe-card.js';
 import {DURATIONS, MEALS} from '../constants.js';
 import {buildPlanDays, dailyMeals, planProgress, planRange, planTitle} from '../utils/plans.js';
-import {escapeAttr, escapeHtml, renderStatus} from '../utils/dom.js';
+import {escapeAttr, escapeHtml, renderStatus, renderUnbrokenTitle} from '../utils/dom.js';
 import {renderPlanLibrary, transferHandle} from './plan-library.js';
 import {renderPlansError} from '../components/plans-error.js';
 
@@ -17,7 +17,7 @@ function slotCard(state, dayIndex, meal) {
     <h4 class="slot-heading" id="${mealId}">${escapeHtml(meal.label)}</h4>
     ${slot ? `<div class="slot-recipe">
       <div class="slot-photo-wrap">${picture({image_url: slot.recipe_image_url}, 'slot-photo', true, '')}</div>
-      <div><strong>${escapeHtml(slot.recipe_title)}</strong><p>Порций: ${slot.servings}</p></div>
+      <div><strong>${renderUnbrokenTitle(slot.recipe_title)}</strong><p>Порций: ${slot.servings}</p></div>
       ${transferHandle(`${target} data-recipe-id="${slot.recipe_id}"`, slot.recipe_title, 'Переместить или обменять', state.busy)}
     </div>` : '<p class="slot-empty-instruction muted">Перетащите блюдо сюда или нажмите «Выбрать блюдо».</p>'}
     <div class="slot-actions">
@@ -47,7 +47,7 @@ function savedPlans(state) {
     ${plans.length ? `<button class="button button-primary" data-action="new-plan" ${disabled}>Создать рацион</button>` : ''}
   </header>
     ${plans.length ? `<div class="saved-plan-grid">${plans.map((plan) => `<article class="saved-plan">
-      <header><h2>${escapeHtml(planTitle(plan))}</h2>
+      <header><h2>${renderUnbrokenTitle(planTitle(plan))}</h2>
         <p class="muted">${escapeHtml(planRange(plan))} · ${DURATION_LABELS[plan.duration_days]}</p>
       </header>
       ${progress(plan)}

@@ -1,3 +1,7 @@
+from re import fullmatch
+from uuid import uuid4
+
+from django.conf import settings
 from django.utils.crypto import salted_hmac
 from django.views.decorators.cache import never_cache
 from drf_spectacular.utils import extend_schema
@@ -30,6 +34,8 @@ from .serializers import (
 )
 from .services import record_swipe, reverse_swipe, set_favorite
 
+GUEST_FEED_COOKIE = "foodtinder_feed"
+
 
 def _session_hash(request: Request) -> str:
     return salted_hmac(
@@ -46,9 +52,29 @@ def _session_hash(request: Request) -> str:
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def feed(request: Request) -> Response:
+    new_guest_seed = None
+    if request.user.is_authenticated:
+        seed = f"user:{request.user.pk}"
+    else:
+        guest_seed = request.COOKIES.get(GUEST_FEED_COOKIE, "")
+        if not fullmatch(r"[0-9a-f]{32}", guest_seed):
+            new_guest_seed = guest_seed = uuid4().hex
+        seed = f"guest:{guest_seed}"
+
     paginator = StandardPagination()
-    page = paginator.paginate_queryset(feed_recipes(request.user), request)
-    return paginator.get_paginated_response(RecipeSummarySerializer(page, many=True).data)
+    page = paginator.paginate_queryset(feed_recipes(request.user, seed=seed), request)
+    response = paginator.get_paginated_response(RecipeSummarySerializer(page, many=True).data)
+    if new_guest_seed is not None:
+        # A browser-session cookie avoids creating database sessions for anonymous visitors.
+        response.set_cookie(
+            GUEST_FEED_COOKIE,
+            new_guest_seed,
+            httponly=True,
+            secure=settings.SESSION_COOKIE_SECURE,
+            samesite="Lax",
+            path="/api/v1/preferences/feed/",
+        )
+    return response
 
 
 @never_cache

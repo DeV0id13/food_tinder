@@ -336,3 +336,11 @@ test('daily schedule survives duplication and serialization and contributes to p
   const {slots, ...summary} = plan;
   assert.deepEqual(planProgress({...summary, filled_slots: slots.length}), {filled: 1, total: 3});
 });
+
+test('recipe details keep compound words intact without adding discretionary hyphens', () => {
+  const html = renderRecipeDetail({title: 'Судак с картофельно-огуречным салатом <тест>', ingredients: [], steps: []});
+  assert.match(html, /<h2 id="dialog-title"><span class="recipe-title-text"/);
+  assert.match(html, /<span class="recipe-title-word">картофельно-огуречным<\/span>/);
+  assert.match(html, /&lt;тест&gt;/);
+  assert.doesNotMatch(html, /&shy;|\u00ad/);
+});

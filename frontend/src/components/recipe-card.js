@@ -1,5 +1,5 @@
 import {difficultyLabel, formatIngredientQuantity, formatMealTypes, formatQuantity, formatUnit, nutritionItems} from '../utils/format.js';
-import {escapeAttr, escapeHtml} from '../utils/dom.js';
+import {escapeAttr, escapeHtml, renderUnbrokenTitle} from '../utils/dom.js';
 export function picture(recipe, className, lazy = false, alt = recipe.title) {
   const fallback = `<span class="${className} recipe-photo-placeholder">Без фотографии</span>`;
   if (!recipe.image_url) return fallback;
@@ -29,7 +29,7 @@ function metrics(recipe) {
 export function renderFeatureRecipe(recipe, {isFavorite = false, busy = false} = {}) {
   return `<article class="feature-recipe" data-recipe-id="${recipe.id}">
     <div class="feature-body">
-      <h1>${escapeHtml(recipe.title)}</h1>
+      <h1>${renderUnbrokenTitle(recipe.title)}</h1>
       <p class="recipe-meals">${escapeHtml(formatMealTypes(recipe.meal_types))}</p>
       ${recipeFacts(recipe, true)}
       ${metrics(recipe)}
@@ -51,7 +51,7 @@ export function renderRecipeTile(recipe, {isFavorite = false, busy = false} = {}
       ${favoriteButton(recipe, isFavorite, busy)}
     </div>
     <h3 class="tile-title">
-      <button class="tile-title-button" data-action="recipe-detail" data-recipe-id="${recipe.id}">${escapeHtml(recipe.title)}</button>
+      <button class="tile-title-button" data-action="recipe-detail" data-recipe-id="${recipe.id}">${renderUnbrokenTitle(recipe.title)}</button>
     </h3>
     <p class="recipe-meals">${escapeHtml(formatMealTypes(recipe.meal_types))}</p>
     ${recipeFacts(recipe)}
@@ -68,8 +68,8 @@ export function renderRecipeDetail(recipe) {
   return `<div class="dialog-content">
     <button type="button" class="dialog-close" data-action="close-dialog" aria-label="Закрыть">×</button>
     <div class="detail-intro">
+      <h2 id="dialog-title">${renderUnbrokenTitle(recipe.title)}</h2>
       <div class="dialog-header">
-        <h2 id="dialog-title">${escapeHtml(recipe.title)}</h2>
         <p class="recipe-meals">${escapeHtml(formatMealTypes(recipe.meal_types))}</p>
         ${recipeFacts(recipe, true)}
         ${recipe.description ? `<p class="dialog-description">${escapeHtml(recipe.description)}</p>` : ''}
