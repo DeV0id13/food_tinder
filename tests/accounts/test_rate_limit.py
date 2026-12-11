@@ -200,6 +200,7 @@ def test_admin_limit_is_separate_and_uses_trusted_proxy(browser, settings, monke
     clock += timedelta(seconds=60)
     assert admin.post(login, payload, **meta).status_code == 200
 
+
 def test_guest_creation_rate_limit_does_not_limit_existing_workspaces(settings):
     settings.AUTH_RATE_LIMITS = {**settings.AUTH_RATE_LIMITS, "guest": (1, 3600)}
     first = APIClient()

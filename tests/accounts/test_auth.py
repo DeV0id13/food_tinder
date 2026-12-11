@@ -545,6 +545,7 @@ def test_stale_browser_identity_cannot_read_or_change_another_account():
     assert client.get(f"{BASE}session/", **expected).status_code == 403
     assert client.get(f"{BASE}session/", HTTP_X_FOODTINDER_USER_ID="guest").status_code == 200
 
+
 def test_guest_expiry_renews_and_expired_data_is_removed_without_touching_accounts():
     registered = create_user()
     client = csrf_client()
@@ -595,6 +596,9 @@ def test_guest_headers_are_not_credentials_and_cannot_promote_another_guest():
         **stale,
     )
     assert response.status_code == 403
-    assert get_user_model().objects.filter(
-        pk__in=[first_id, second_id], guest_expires_at__isnull=False
-    ).count() == 2
+    assert (
+        get_user_model()
+        .objects.filter(pk__in=[first_id, second_id], guest_expires_at__isnull=False)
+        .count()
+        == 2
+    )

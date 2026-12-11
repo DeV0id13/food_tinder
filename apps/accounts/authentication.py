@@ -10,6 +10,7 @@ def authenticated_user(request: Request) -> User:
         raise NotAuthenticated()
     return user
 
+
 def registered_user(request: Request) -> User:
     user = authenticated_user(request)
     if user.is_guest:

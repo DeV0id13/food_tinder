@@ -4,9 +4,7 @@ from rest_framework import serializers
 from .models import User, UserProfile
 
 
-def register_user(
-    *, email: str, password: str, first_name: str, guest: User | None = None
-) -> User:
+def register_user(*, email: str, password: str, first_name: str, guest: User | None = None) -> User:
     try:
         with transaction.atomic():
             if guest is None:

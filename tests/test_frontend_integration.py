@@ -122,11 +122,14 @@ def test_cookie_csrf_full_flow_and_persistence_through_project_routes():
         assert "400" in response.content.decode("utf-8-sig")
 
     item = client.get(shopping_url, **origin).data["items"][0]
-    assert unsafe(
-        "put",
-        f"/api/v1/shopping-list/{plan_id}/purchases/{ingredient.id}/",
-        {"purchased": True, "quantity_version": item["quantity_version"]},
-    ).status_code == 204
+    assert (
+        unsafe(
+            "put",
+            f"/api/v1/shopping-list/{plan_id}/purchases/{ingredient.id}/",
+            {"purchased": True, "quantity_version": item["quantity_version"]},
+        ).status_code
+        == 204
+    )
     assert client.get(shopping_url, **origin).data["items"][0]["purchased"] is True
 
     # Registration preserves the guest owner, every foreign key and feed exclusions.
@@ -153,22 +156,28 @@ def test_cookie_csrf_full_flow_and_persistence_through_project_routes():
     assert other_plan.status_code == 201
     other_plan_id = other_plan.data["id"]
     assert unsafe("put", favorite_url, {"is_favorite": True}).status_code == 200
-    assert unsafe(
-        "put",
-        f"/api/v1/meal-plans/{other_plan_id}/slots/0/lunch/",
-        {"recipe_id": recipe.id, "servings": 1},
-    ).status_code == 200
-    other_shopping = client.get(
-        f"/api/v1/shopping-list/?plan_id={other_plan_id}", **origin
-    ).data["items"][0]
-    assert unsafe(
-        "put",
-        f"/api/v1/shopping-list/{other_plan_id}/purchases/{ingredient.id}/",
-        {"purchased": True, "quantity_version": other_shopping["quantity_version"]},
-    ).status_code == 204
-    assert unsafe(
-        "post", "/api/v1/auth/login/", {**account, "password": "wrong"}
-    ).status_code == 400
+    assert (
+        unsafe(
+            "put",
+            f"/api/v1/meal-plans/{other_plan_id}/slots/0/lunch/",
+            {"recipe_id": recipe.id, "servings": 1},
+        ).status_code
+        == 200
+    )
+    other_shopping = client.get(f"/api/v1/shopping-list/?plan_id={other_plan_id}", **origin).data[
+        "items"
+    ][0]
+    assert (
+        unsafe(
+            "put",
+            f"/api/v1/shopping-list/{other_plan_id}/purchases/{ingredient.id}/",
+            {"purchased": True, "quantity_version": other_shopping["quantity_version"]},
+        ).status_code
+        == 204
+    )
+    assert (
+        unsafe("post", "/api/v1/auth/login/", {**account, "password": "wrong"}).status_code == 400
+    )
     assert client.get(f"/api/v1/meal-plans/{other_plan_id}/", **origin).status_code == 200
     assert unsafe("post", "/api/v1/auth/login/", account).status_code == 200
     assert not User.objects.filter(pk=other_guest).exists()

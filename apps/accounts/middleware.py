@@ -63,7 +63,9 @@ class SessionIdentityMiddleware:
         actual = (
             f"guest:{guest.pk}"
             if guest is not None
-            else str(request.user.pk) if request.user.is_authenticated else "guest"
+            else str(request.user.pk)
+            if request.user.is_authenticated
+            else "guest"
         )
         if expected is not None and expected != actual:
             return self.changed()
