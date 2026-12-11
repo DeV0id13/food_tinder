@@ -132,6 +132,7 @@ def undo_swipe(request: Request) -> Response:
 @never_cache
 @extend_schema(
     methods=["GET"],
+    operation_id="preferences_favorite_state_retrieve",
     parameters=[RECIPE_ID],
     responses={200: RecipeStateSerializer, 403: SESSION_REQUIRED},
     summary="Проверить состояние одной закладки",
