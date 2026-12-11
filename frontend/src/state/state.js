@@ -8,6 +8,12 @@ export function defaultCatalogFilters() {
   return {catalogQuery: '', catalogMeal: '', catalogMaxTime: 0, catalogFavoritesOnly: false, catalogSort: 'id', catalogOffset: 0, catalogPageSize: CATALOG_PAGE_SIZE};
 }
 
+// A guest workspace has an owner ID just like an account. authenticated only
+// describes whether the visitor has registered credentials.
+export function hasWorkspace(session) {
+  return Boolean(session.authenticated || session.id != null);
+}
+
 export function createInitialState() {
   return {
     initialLoading: true,
@@ -23,7 +29,6 @@ export function createInitialState() {
     favorites: null,
     favoritesStatus: 'idle',
     favoriteIds: new Set(),
-    guestHidden: new Set(),
     lastSwipe: null,
     plans: null,
     plansStatus: 'idle',

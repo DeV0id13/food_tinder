@@ -1,5 +1,5 @@
 import {ApiError} from './api/errors.js';
-import {createInitialState, defaultCatalogFilters, defaultFavoriteFilters} from './state/state.js';
+import {createInitialState, defaultCatalogFilters, defaultFavoriteFilters, hasWorkspace} from './state/state.js';
 import {readRoute} from './utils/routes.js';
 import {InterfaceMotion} from './utils/motion.js';
 import {renderShell} from './views/shell.js';
@@ -150,8 +150,8 @@ export class FoodTinderApp {
   }
 
   async loadView(view) {
-    const {authenticated} = this.state.session;
-    const needsFavorites = authenticated && !['ready', 'loading'].includes(this.state.favoritesStatus);
+    const workspace = hasWorkspace(this.state.session);
+    const needsFavorites = workspace && !['ready', 'loading'].includes(this.state.favoritesStatus);
     if (view === 'feed') {
       await Promise.all([this.recipes.loadFeed(), needsFavorites ? this.recipes.loadFavorites() : undefined]);
     }
@@ -161,10 +161,10 @@ export class FoodTinderApp {
         needsFavorites ? this.recipes.loadFavorites() : undefined,
       ]);
     }
-    if (view === 'favorites' && authenticated) await this.recipes.loadFavorites();
-    if (view === 'auth' && authenticated) await this.account.loadAccount();
-    if (view === 'plans' && authenticated) await this.plans.loadEditorView();
-    if (view === 'shopping' && authenticated) await this.shopping.loadShoppingView();
+    if (view === 'favorites' && workspace) await this.recipes.loadFavorites();
+    if (view === 'auth' && this.state.session.authenticated) await this.account.loadAccount();
+    if (view === 'plans' && workspace) await this.plans.loadEditorView();
+    if (view === 'shopping' && workspace) await this.shopping.loadShoppingView();
   }
 
   async onClick(event) {
@@ -179,7 +179,8 @@ export class FoodTinderApp {
     if (action === 'open-feed') return this.navigation.navigate('feed');
     if (action === 'open-recipes') return this.navigation.navigate('recipes');
     if (action === 'open-plans') return this.navigation.navigate('plans');
-    if (action === 'show-auth') return this.account.showAuth('Войдите снова, чтобы продолжить.');
+    if (action === 'show-auth') return this.account.showAuth('Войдите в существующий аккаунт или создайте новый.');
+    if (action === 'retry-session') return this.account.retrySession();
     if (action === 'dismiss-error') {
       this.state.error = null;
       return this.render();
@@ -188,7 +189,7 @@ export class FoodTinderApp {
       const email = this.root.querySelector?.('.auth-form [name="email"]');
       if (email) this.state.registeredEmail = email.value;
       this.state.authTab = control.dataset.tab;
-      if (!this.account.pendingRecipeAction) this.state.authNotice = null;
+      this.state.authNotice = null;
       this.state.error = null;
       return this.render();
     }
@@ -325,7 +326,7 @@ export class FoodTinderApp {
     if (['catalog-meal', 'catalog-time', 'catalog-favorites', 'catalog-sort'].includes(change)) {
       if (change === 'catalog-meal') this.state.catalogMeal = event.target.value;
       if (change === 'catalog-time') this.state.catalogMaxTime = Number(event.target.value);
-      if (change === 'catalog-favorites' && this.state.session.authenticated) {
+      if (change === 'catalog-favorites' && hasWorkspace(this.state.session)) {
         this.state.catalogFavoritesOnly = event.target.checked;
       }
       if (change === 'catalog-sort') this.state.catalogSort = event.target.value;

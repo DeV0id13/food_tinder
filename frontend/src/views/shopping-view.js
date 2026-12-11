@@ -1,3 +1,4 @@
+import {hasWorkspace} from '../state/state.js';
 import {escapeAttr, escapeHtml, renderStatus} from '../utils/dom.js';
 import {formatIngredientQuantity, formatShoppingQuantity, formatUnit} from '../utils/format.js';
 import {renderPlansError} from '../components/plans-error.js';
@@ -30,8 +31,9 @@ function checklist(state, items) {
 }
 
 export function renderShoppingView(state) {
-  if (!state.session.authenticated) {
-    return renderStatus({title: 'Покупки доступны после входа', text: 'Список составляется из ингредиентов выбранного рациона.', action: 'show-auth', actionLabel: 'Войти'});
+  if (!hasWorkspace(state.session)) {
+    return renderStatus({kind: 'error', title: 'Не удалось открыть гостевое пространство',
+      action: 'retry-session', actionLabel: 'Повторить'});
   }
   if (state.plansStatus === 'loading' || state.plansStatus === 'idle') {
     return renderStatus({kind: 'loading', title: 'Загружаем рационы'});

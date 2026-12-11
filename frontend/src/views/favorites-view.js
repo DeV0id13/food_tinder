@@ -1,3 +1,4 @@
+import {hasWorkspace} from '../state/state.js';
 import {renderRecipeFilters} from '../components/recipe-filters.js';
 import {FAVORITE_SORTS} from '../constants.js';
 import {renderRecipeTile} from '../components/recipe-card.js';
@@ -49,8 +50,9 @@ export function renderFavoriteResults(state) {
 }
 
 export function renderFavoritesView(state) {
-  if (!state.session.authenticated) {
-    return renderStatus({kind: 'empty', title: 'Избранное доступно после входа', action: 'show-auth', actionLabel: 'Войти'});
+  if (!hasWorkspace(state.session)) {
+    return renderStatus({kind: 'error', title: 'Не удалось открыть гостевое пространство',
+      action: 'retry-session', actionLabel: 'Повторить'});
   }
   if (state.favoritesStatus === 'loading' || state.favoritesStatus === 'idle') {
     return renderStatus({kind: 'loading', title: 'Загружаем избранное'});
