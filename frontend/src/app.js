@@ -53,6 +53,7 @@ export class FoodTinderApp {
     if (this.state.lastSwipe && this.state.lastSwipe !== this.renderedSwipe) this.motion.notice();
     this.renderedSwipe = this.state.lastSwipe;
     this.recipes.updateSwipeNotice();
+    this.recipes.syncDetailFavorite();
   }
 
   beginRequest(key) {
@@ -184,9 +185,22 @@ export class FoodTinderApp {
       return this.render();
     }
     if (action === 'auth-tab') {
+      const email = this.root.querySelector?.('.auth-form [name="email"]');
+      if (email) this.state.registeredEmail = email.value;
       this.state.authTab = control.dataset.tab;
-      this.state.authNotice = null;
+      if (!this.account.pendingRecipeAction) this.state.authNotice = null;
+      this.state.error = null;
       return this.render();
+    }
+    if (action === 'toggle-password') {
+      const input = control.parentElement?.querySelector('input');
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      control.textContent = show ? 'Скрыть' : 'Показать';
+      control.setAttribute('aria-pressed', String(show));
+      control.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
+      return;
     }
     if (action === 'retry-feed') return this.recipes.loadFeed();
     if (action === 'retry-recipes') return this.recipes.loadCatalog();

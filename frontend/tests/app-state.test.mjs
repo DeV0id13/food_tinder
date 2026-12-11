@@ -1599,3 +1599,29 @@ test('shopping marks update independently before API replies and a rejected mark
   assert.deepEqual(app.state.shopping.items.map(item => item.purchased), [false, true]);
   assert.equal(app.state.shoppingPending.size, 0);
 });
+
+test('guest bookmark survives login failure and saves exactly once after successful login', async () => {
+  let failed = true;
+  const writes = [];
+  const app = createApp({
+    login: async () => {
+      if (failed) throw new ApiError({type: 'validation', details: {non_field_errors: ['Invalid credentials.']}});
+      return userA;
+    },
+    setFavorite: async (id, value) => writes.push([id, value]),
+    getFavorites: async () => writes.length ? [{id: 11, title: 'Омлет'}] : [],
+  });
+  app.account.setSession(guest);
+  app.state.initialLoading = false;
+  await app.recipes.toggleFavorite(11);
+  assert.equal(app.state.view, 'auth');
+  await app.account.login({email: 'guest@example.com', password: 'wrong'});
+  assert.equal(app.state.registeredEmail, 'guest@example.com');
+  assert.match(app.root.innerHTML, /Неверный email или пароль/);
+  assert.equal(writes.length, 0);
+  failed = false;
+  await app.account.login({email: 'guest@example.com', password: 'Valid_pass123'});
+  assert.deepEqual(writes, [[11, true]]);
+  assert.equal(app.state.view, 'feed');
+  assert.ok(app.state.favoriteIds.has(11));
+});

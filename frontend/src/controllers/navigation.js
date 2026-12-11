@@ -186,6 +186,7 @@ export class NavigationController {
     planMode, planId, shoppingPlanId, filters, favoriteFilters,
   } = {}) {
     this.navigationDecision = null;
+    if (view !== 'auth') this.app.account.pendingRecipeAction = null;
     this.app.plans.transfer.cancel();
     this.app.plans.clearTransferUndo();
     if (this.dialog.open) this.dismissDialog();

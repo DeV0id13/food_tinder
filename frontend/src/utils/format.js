@@ -65,6 +65,13 @@ export function nutritionItems(recipe) {
   ].filter(([, value]) => value !== null && value !== undefined);
 }
 
+const russianPlural = new Intl.PluralRules('ru');
+
+export function counted(number, one, few, many) {
+  const form = russianPlural.select(number);
+  return `${number} ${form === 'one' ? one : form === 'few' ? few : many}`;
+}
+
 export function isoToday() {
   const now = new Date();
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);

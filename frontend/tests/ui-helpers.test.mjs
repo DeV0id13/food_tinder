@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compatibleFavorites, buildPlanDays, slotFor, duplicatePlanDraft, planDraftPayload, planContentKey, planProgress} from '../src/utils/plans.js';
-import {validationMessages} from '../src/api/errors.js';
+import {apiErrorMessage, validationMessages} from '../src/api/errors.js';
 import {renderFeedView, visibleFeedRecipes} from '../src/views/feed-view.js';
 import {renderRecipeDetail} from '../src/components/recipe-card.js';
 import {formatIngredientQuantity, formatQuantity, formatShoppingQuantity} from '../src/utils/format.js';
@@ -349,4 +349,15 @@ test('recipe details keep compound words intact without adding discretionary hyp
   assert.match(html, /<span class="recipe-title-word">картофельно-огуречным<\/span>/);
   assert.match(html, /&lt;тест&gt;/);
   assert.doesNotMatch(html, /&shy;|\u00ad/);
+});
+
+test('account errors are localized and recipe detail exposes bookmark and nutrition', () => {
+  assert.equal(apiErrorMessage(new ApiError({type: 'validation',
+    details: {non_field_errors: ['Invalid credentials.']}})), 'Неверный email или пароль.');
+  assert.match(apiErrorMessage(new ApiError({type: 'validation', details: {email: ['This email is already registered.']}})), /уже зарегистрирован/);
+  const html = renderRecipeDetail({id: 42, title: 'Омлет', kcal_per_serving: 200,
+    estimated_price_rub_per_serving: 100}, {isFavorite: true});
+  assert.match(html, /data-action="toggle-favorite" data-recipe-id="42" aria-pressed="true"/);
+  assert.match(html, /aria-label="На одну порцию"/);
+  assert.match(html, /100&nbsp;₽/);
 });

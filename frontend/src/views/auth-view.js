@@ -1,10 +1,22 @@
 import {escapeAttr, escapeHtml} from '../utils/dom.js';
 
+function passwordField({id, label = 'Пароль', name = 'password', autocomplete = 'current-password', registration = false}) {
+  return `<div class="password-control">
+    <label for="${id}">${label}</label>
+    <div class="password-field">
+      <input id="${id}" name="${name}" type="password" autocomplete="${autocomplete}" required
+        ${registration ? 'minlength="10" aria-describedby="password-help"' : ''} />
+      <button type="button" class="password-toggle" data-action="toggle-password" aria-controls="${id}"
+        aria-label="Показать пароль" aria-pressed="false">Показать</button>
+    </div>
+  </div>`;
+}
+
 function loginForm(state) {
   const email = state.registeredEmail;
   return `<form class="auth-form" data-form="login">
     <label>Электронная почта<input name="email" type="email" autocomplete="email" required value="${escapeAttr(email)}" /></label>
-    <label>Пароль<input name="password" type="password" autocomplete="current-password" required /></label>
+    ${passwordField({id: 'login-password'})}
     <button class="button button-primary" type="submit" ${state.busy === 'auth' ? 'disabled' : ''}>Войти</button>
   </form>`;
 }
@@ -12,8 +24,8 @@ function loginForm(state) {
 function registerForm(state) {
   return `<form class="auth-form" data-form="register">
     <label>Имя<input name="first_name" type="text" autocomplete="given-name" maxlength="150" required /></label>
-    <label>Электронная почта<input name="email" type="email" autocomplete="email" required /></label>
-    <label>Пароль<input name="password" type="password" autocomplete="new-password" minlength="10" required aria-describedby="password-help" /></label>
+    <label>Электронная почта<input name="email" type="email" autocomplete="email" required value="${escapeAttr(state.registeredEmail)}" /></label>
+    ${passwordField({id: 'register-password', autocomplete: 'new-password', registration: true})}
     <p id="password-help" class="form-help">Минимум 10 символов. Используйте латинские буквы, цифры и _. Нужны заглавная и строчная буквы, цифра и _.</p>
     <p class="form-help">После регистрации войдите с вашей почтой и паролем.</p>
     <button class="button button-primary" type="submit" ${state.busy === 'auth' ? 'disabled' : ''}>Создать аккаунт</button>
@@ -47,8 +59,7 @@ export function renderAuthView(state) {
             <h2>Сменить электронную почту</h2>
             <label>Новый email<input name="email" type="email" autocomplete="email"
               value="${escapeAttr(profile.email)}" required /></label>
-            <label>Текущий пароль<input name="current_password" type="password"
-              autocomplete="current-password" required /></label>
+            ${passwordField({id: 'account-password', name: 'current_password', label: 'Текущий пароль'})}
             <p class="form-help">После изменения используйте новый email для входа.
               Подтверждение нового адреса пока не настроено.</p>
             <button class="button button-secondary" type="submit" ${saving ? 'disabled' : ''}>Изменить email</button>
