@@ -254,7 +254,8 @@ class TestPreferencesAPI:
         )
         assert promoted.status_code == 201
         assert promoted.json()["id"] == guest_ids[0]
-        assert tuple(item["id"] for item in guests[0].get(BASE + "feed/").json()["results"]) == orders[0]
+        after = guests[0].get(BASE + "feed/").json()["results"]
+        assert tuple(item["id"] for item in after) == orders[0]
 
     def test_feed_excludes_liked_and_active_disliked_but_not_favorite(self):
         user = self.create_user()

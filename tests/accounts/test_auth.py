@@ -4,12 +4,13 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.accounts.guests import GUEST_SESSION_KEY, purge_expired_guests
+from apps.accounts.guests import GUEST_SESSION_KEY
 from apps.accounts.models import UserProfile
 
 pytestmark = pytest.mark.django_db
@@ -573,7 +574,8 @@ def test_guest_expiry_renews_and_expired_data_is_removed_without_touching_accoun
     get_user_model().objects.filter(pk=new_id).update(
         guest_expires_at=timezone.now() - timedelta(seconds=1)
     )
-    assert purge_expired_guests() == 1
+    call_command("purge_expired_guests")
+    assert not get_user_model().objects.filter(pk=new_id).exists()
     assert get_user_model().objects.filter(pk=registered.pk).exists()
 
 
