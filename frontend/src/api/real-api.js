@@ -27,6 +27,7 @@ export class RealApi {
   }
 
   register(payload) {
+    // Registration confirms the new authenticated session in its own response.
     return this.client.request('auth/register/', {method: 'POST', body: payload});
   }
 

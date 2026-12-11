@@ -1,4 +1,5 @@
 import {isAppPath, readRoute, routeUrl} from '../utils/routes.js';
+import {hasWorkspace} from '../state/state.js';
 import {renderConfirmation} from '../views/confirmation.js';
 import {renderNavigationDecision} from '../views/plans-view.js';
 
@@ -11,6 +12,7 @@ export class NavigationController {
     this.state = app.state;
     this.authReturnView = null;
     this.authReturnPlanId = null;
+    this.authReturnPlanMode = null;
     this.historyIndex = this.browser?.history.state?.foodTinderIndex ?? 0;
     this.historyReturn = null;
     this.historyReplay = null;
@@ -47,16 +49,17 @@ export class NavigationController {
     });
   }
 
-  applyRoute({view, filters, favoriteFilters, next, planId, planMode}) {
+  applyRoute({view, filters, favoriteFilters, next, planId, planMode, nextPlanMode}) {
     this.state.view = view;
     this.authReturnView = next ?? null;
     this.authReturnPlanId = next ? planId : null;
+    this.authReturnPlanMode = next ? nextPlanMode ?? null : null;
     if (view === 'plans') this.app.plans.selectPlanRoute(planMode, planId);
     if (view === 'shopping') this.state.shoppingPlanId = planId;
     if (favoriteFilters) this.state.favoriteFilters = favoriteFilters;
     if (filters) {
       Object.assign(this.state, filters, {
-        catalogFavoritesOnly: this.state.session.authenticated && filters.catalogFavoritesOnly,
+        catalogFavoritesOnly: hasWorkspace(this.state.session) && filters.catalogFavoritesOnly,
       });
     }
   }
@@ -64,7 +67,7 @@ export class NavigationController {
   writeRoute(replace = false) {
     if (!this.browser) return;
     const {pathname, search} = this.browser.location;
-    const url = routeUrl(this.state.view, this.state, this.authReturnView, this.authReturnPlanId);
+    const url = routeUrl(this.state.view, this.state, this.authReturnView, this.authReturnPlanId, this.authReturnPlanMode);
     if (url === pathname + search) return;
     if (!replace) this.historyIndex++;
     const data = {...this.browser.history.state, foodTinderIndex: this.historyIndex};
@@ -170,6 +173,14 @@ export class NavigationController {
 
   async navigate(view, options = {}) {
     const destination = {...options, view};
+    if (view === 'auth' && !this.state.session.authenticated && this.state.view !== 'auth') {
+      destination.next ??= this.state.view;
+      if (this.state.view === 'plans') {
+        destination.nextPlanId ??= this.state.activePlanId;
+        destination.nextPlanMode ??= this.state.planMode;
+      }
+      if (this.state.view === 'shopping') destination.nextPlanId ??= this.state.shoppingPlanId;
+    }
     if (view === 'plans') destination.planMode ??= 'list';
     if (view === 'shopping') destination.shoppingPlanId ??= this.state.activePlanId ?? undefined;
     if (this.state.busy === 'save-plan' || this.historyReturn || this.historyReplay) return;
@@ -183,10 +194,9 @@ export class NavigationController {
 
   async commitNavigation(view, {
     replace = false, fromHistory = false, next = null, nextPlanId = null,
-    planMode, planId, shoppingPlanId, filters, favoriteFilters,
+    planMode, planId, shoppingPlanId, filters, favoriteFilters, nextPlanMode = null,
   } = {}) {
     this.navigationDecision = null;
-    if (view !== 'auth') this.app.account.pendingRecipeAction = null;
     this.app.plans.transfer.cancel();
     this.app.plans.clearTransferUndo();
     if (this.dialog.open) this.dismissDialog();
@@ -211,10 +221,11 @@ export class NavigationController {
     if (!fromHistory) {
       if (favoriteFilters) this.state.favoriteFilters = favoriteFilters;
       if (filters) Object.assign(this.state, filters, {
-        catalogFavoritesOnly: this.state.session.authenticated && filters.catalogFavoritesOnly,
+        catalogFavoritesOnly: hasWorkspace(this.state.session) && filters.catalogFavoritesOnly,
       });
       this.authReturnView = next;
       this.authReturnPlanId = nextPlanId;
+      this.authReturnPlanMode = nextPlanMode;
       this.writeRoute(replace);
     }
     this.state.error = null;

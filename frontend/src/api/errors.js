@@ -51,6 +51,8 @@ export function validationMessages(details, prefix = '') {
 
 const DETAIL_TRANSLATIONS = {
   'Invalid credentials.': 'Неверный email или пароль.',
+  'Log out before registering.': 'Выйдите из текущего аккаунта перед регистрацией.',
+  'Create an account to manage account details.': 'Создайте аккаунт, чтобы редактировать его данные.',
   'Incorrect current password.': 'Неверный текущий пароль.',
   'This email is already registered.': 'Этот email уже зарегистрирован.',
   'Enter a valid email address.': 'Введите корректный email.',

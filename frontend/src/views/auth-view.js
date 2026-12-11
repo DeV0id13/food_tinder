@@ -27,7 +27,7 @@ function registerForm(state) {
     <label>Электронная почта<input name="email" type="email" autocomplete="email" required value="${escapeAttr(state.registeredEmail)}" /></label>
     ${passwordField({id: 'register-password', autocomplete: 'new-password', registration: true})}
     <p id="password-help" class="form-help">Минимум 10 символов. Используйте латинские буквы, цифры и _. Нужны заглавная и строчная буквы, цифра и _.</p>
-    <p class="form-help">После регистрации войдите с вашей почтой и паролем.</p>
+    <p class="form-help">После регистрации вход выполнится автоматически. Ваши избранные блюда, реакции, рационы и покупки сохранятся в новом аккаунте.</p>
     <button class="button button-primary" type="submit" ${state.busy === 'auth' ? 'disabled' : ''}>Создать аккаунт</button>
   </form>`;
 }
@@ -76,6 +76,8 @@ export function renderAuthView(state) {
         <button data-action="auth-tab" data-tab="login" aria-pressed="${!registering}">Вход</button>
         <button data-action="auth-tab" data-tab="register" aria-pressed="${registering}">Регистрация</button>
       </div>
+      <p class="form-help guest-account-note">Все функции доступны без входа. Создайте аккаунт, чтобы сохранить данные и пользоваться ими с других устройств.</p>
+      ${!registering ? '<p class="inline-notice">При входе в существующий аккаунт данные гостя будут удалены. Данные аккаунта не изменятся.</p>' : ''}
       ${state.authNotice ? `<div class="inline-notice" role="status">${escapeHtml(state.authNotice)}</div>` : ''}
       ${registering ? registerForm(state) : loginForm(state)}
     </section>
