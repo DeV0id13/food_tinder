@@ -1,9 +1,9 @@
 import {difficultyLabel, formatIngredientQuantity, formatMealTypes, formatQuantity, formatUnit, nutritionItems} from '../utils/format.js';
-import {escapeAttr, escapeHtml, renderUnbrokenTitle} from '../utils/dom.js';
+import {escapeHtml, renderUnbrokenTitle} from '../utils/dom.js';
+import {renderPhoto} from './photo.js';
+
 export function picture(recipe, className, lazy = false, alt = recipe.title) {
-  const fallback = `<span class="${className} recipe-photo-placeholder">Без фотографии</span>`;
-  if (!recipe.image_url) return fallback;
-  return `<img class="${className} recipe-image" src="${escapeAttr(recipe.image_url)}" alt="${escapeAttr(alt)}" ${lazy ? 'loading="lazy"' : 'fetchpriority="high"'} />${fallback}`;
+  return renderPhoto(recipe.image_url, className, {alt, lazy});
 }
 
 function favoriteButton(recipe, isFavorite, busy) {
@@ -28,6 +28,9 @@ function metrics(recipe) {
 }
 
 export function renderFeatureRecipe(recipe, {isFavorite = false, busy = false} = {}) {
+  const nextMidnight = new Date();
+  nextMidnight.setUTCHours(24, 0, 0, 0);
+  const retryTime = new Intl.DateTimeFormat('ru', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}).format(nextMidnight);
   return `<article class="feature-recipe" data-recipe-id="${recipe.id}">
     <div class="feature-body">
       <h1>${renderUnbrokenTitle(recipe.title)}</h1>
@@ -35,11 +38,12 @@ export function renderFeatureRecipe(recipe, {isFavorite = false, busy = false} =
       ${recipeFacts(recipe, true)}
       ${metrics(recipe)}
       <button class="text-button" data-action="recipe-detail" data-recipe-id="${recipe.id}">Смотреть рецепт</button>
-      <div class="swipe-buttons" aria-label="Действия с рецептом" role="group">
+      <div class="swipe-buttons" aria-label="Действия с рецептом" aria-describedby="swipe-help" role="group">
         <button class="button button-dislike" data-action="swipe" data-swipe="dislike" data-recipe-id="${recipe.id}" ${busy ? 'disabled' : ''}>Не сегодня</button>
         <button class="button button-primary" data-action="swipe" data-swipe="like" data-recipe-id="${recipe.id}" ${busy ? 'disabled' : ''}>Нравится</button>
         ${favoriteButton(recipe, isFavorite, busy)}
       </div>
+      <p class="form-help swipe-help" id="swipe-help">«Нравится» сохраняет блюдо и листает дальше. Закладка только сохраняет. «Не сегодня» скрывает блюдо до ${retryTime}.</p>
     </div>
     <div class="feature-photo-wrap">${picture(recipe, 'feature-photo')}</div>
   </article>`;
@@ -59,6 +63,13 @@ export function renderRecipeTile(recipe, {isFavorite = false, busy = false} = {}
   </article>`;
 }
 
+export function renderRecipeDialog() {
+  return `<div class="dialog-content">
+    <button type="button" class="dialog-close" data-action="close-dialog" aria-label="Закрыть" autofocus>×</button>
+    <div data-recipe-dialog-body></div>
+  </div>`;
+}
+
 export function renderRecipeDetail(recipe, {isFavorite = false, busy = false} = {}) {
   const ingredients = recipe.ingredients?.length
     ? recipe.ingredients.map((item) => `<li><span>${escapeHtml(item.name)}</span><b>${escapeHtml(formatIngredientQuantity(item.quantity))} ${escapeHtml(formatUnit(item.unit))}</b></li>`).join('')
@@ -66,14 +77,13 @@ export function renderRecipeDetail(recipe, {isFavorite = false, busy = false} = 
   const steps = recipe.steps?.length
     ? recipe.steps.map((step, index) => `<li><span aria-hidden="true">${index + 1}</span><p>${escapeHtml(step)}</p></li>`).join('')
     : '<li class="muted">Шаги не указаны</li>';
-  return `<div class="dialog-content">
-    <button type="button" class="dialog-close" data-action="close-dialog" aria-label="Закрыть">×</button>
-    <div class="detail-intro">
+  return `<div class="detail-intro">
       <div class="detail-title">
         <h2 id="dialog-title">${renderUnbrokenTitle(recipe.title)}</h2>
         ${favoriteButton(recipe, isFavorite, busy)}
         <p data-detail-feedback class="detail-feedback" role="status"></p>
       </div>
+      ${/\S{24}/u.test(recipe.title) ? `<details class="detail-full-title"><summary>Полное название</summary><p>${escapeHtml(recipe.title.replaceAll('\u00ad', ''))}</p></details>` : ''}
       <div class="dialog-header">
         <p class="recipe-meals">${escapeHtml(formatMealTypes(recipe.meal_types))}</p>
         ${recipeFacts(recipe, true)}
@@ -85,6 +95,5 @@ export function renderRecipeDetail(recipe, {isFavorite = false, busy = false} = 
     <div class="detail-columns">
       <section><h3>Ингредиенты</h3><ul class="ingredient-list">${ingredients}</ul></section>
       <section><h3>Приготовление</h3><ol class="steps-list" role="list">${steps}</ol></section>
-    </div>
-  </div>`;
+    </div>`;
 }

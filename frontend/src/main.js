@@ -1,12 +1,9 @@
 import './styles.css';
 import {FoodTinderApp} from './app.js';
 import {RealApi} from './api/real-api.js';
+import {installPhotoLoader} from './utils/photo-loader.js';
 
-document.addEventListener('error', ({target}) => {
-  if (target instanceof HTMLImageElement && target.classList.contains('recipe-image')) {
-    target.hidden = true;
-  }
-}, true);
+installPhotoLoader();
 
 const app = new FoodTinderApp({
   root: document.querySelector('#app'),

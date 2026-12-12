@@ -37,13 +37,18 @@ function errorBanner(state) {
   // The section explains a missing collection endpoint; do not add an unrelated "not found" banner.
   if (['plans', 'shopping'].includes(state.view) && plansUnavailable(state)
     && state.error === state.plansError) return '';
-  const login = state.error.type === 'auth'
+  const login = state.error.type === 'auth' && state.view !== 'auth'
     ? '<button class="banner-link" data-action="show-auth">Войти снова</button>'
     : '';
-  return `<div class="error-banner" role="alert" tabindex="-1"><span>${escapeHtml(apiErrorMessage(state.error))}</span>${login}<button class="banner-close" data-action="dismiss-error" aria-label="Закрыть">×</button></div>`;
+  return `<div class="error-banner" role="alert" tabindex="-1"><span id="form-server-error">${escapeHtml(apiErrorMessage(state.error))}</span>${login}<button class="banner-close" data-action="dismiss-error" aria-label="Закрыть">×</button></div>`;
 }
 
 export function renderShell(state, library) {
+  if (state.checkingSession) {
+    return `<main id="main-content" tabindex="-1">${state.error
+      ? renderStatus({kind: 'error', title: 'Не удалось проверить сессию', action: 'recheck-session'})
+      : renderStatus({kind: 'loading', title: 'Проверяем сессию'})}</main>`;
+  }
   return `<a class="skip-link" href="#main-content">К содержимому</a>
     <div class="app-shell">
       <header class="site-header">

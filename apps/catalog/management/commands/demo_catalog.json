@@ -38,5 +38,100 @@
     ["beans-stew", "Фасоль, тушённая с овощами", ["dinner"], 25, [["beans",260],["tomato",2],["carrot",120],["onion",60],["olive-oil",10]], ["Обжарьте нарезанные лук и морковь, добавьте помидоры.", "Положите промытую фасоль и потушите до мягкости овощей."]],
     ["pasta-cheese", "Запеканка из макарон с сыром", ["dinner"], 35, [["pasta",160],["egg",2],["milk",150],["cheese",90],["water",1000]], ["Отварите макароны до полуготовности и слейте воду. Смешайте яйца, молоко и тёртый сыр.", "Переложите макароны в форму, залейте смесью и запекайте при 180 °C до схватывания."]],
     ["rice-carrot", "Рис с морковью и яйцом", ["dinner"], 25, [["rice",140],["carrot",150],["egg",2],["olive-oil",10],["water",280]], ["Сварите промытый рис, натрите морковь и обжарьте в масле.", "Добавьте яйца, перемешайте до готовности, затем прогрейте на сковороде вместе с рисом."]]
-  ]
+  ],
+  "ingredient_slugs": {
+    "tomato": "tomato-piece",
+    "cucumber": "cucumber-piece",
+    "onion": "luk",
+    "buckwheat": "grechnevaya-krupa",
+    "lentils": "krasnaya-chechevitsa",
+    "beans": "fasol-konservirovannaya-bez-zhidkosti",
+    "olive-oil": "neutral-vegetable-oil",
+    "water": "voda",
+    "lemon": "limon",
+    "cottage-cheese": "tvorog",
+    "flour": "muka"
+  },
+  "photos": {
+    "apple-oats": {
+      "file": "apple-oats.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Havregr%C3%B8d_med_%C3%A6bler,_kanel_og_mandler_(5128231630).jpg",
+      "author": "cyclonebill from Copenhagen, Denmark",
+      "license": "https://creativecommons.org/licenses/by-sa/2.0/"
+    },
+    "rice-porridge": {
+      "file": "rice-porridge.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Risgrynsgr%C3%B6t.jpg",
+      "author": "Caesar",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0/"
+    },
+    "cheese-omelette": {
+      "file": "cheese-omelette.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Cheese_Omelette.jpg",
+      "author": "1Bongfoodie",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "tomato-eggs": {
+      "file": "tomato-eggs.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Uova_strapazzate_e_pomodori,_piatto_tradizionale_cinese.jpg",
+      "author": "Mastrocom",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "cottage-pancakes": {
+      "file": "cottage-pancakes.webp",
+      "source": "https://www.pexels.com/photo/delicious-syrniki-with-berries-on-a-plate-37174575/",
+      "author": "Unaizat Abdulgamidova",
+      "license": "https://www.pexels.com/license/"
+    },
+    "lentil-soup": {
+      "file": "lentil-soup.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Rote_Linsensuppe_(K%C4%B1rm%C4%B1z%C4%B1_mercimek_%C3%A7orbas%C4%B1).jpg",
+      "author": "Conny",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "chicken-soup": {
+      "file": "chicken-soup.webp",
+      "source": "https://www.pexels.com/photo/chicken-soup-with-potatoes-and-carrots-10338451/",
+      "author": "Istvan Szabo",
+      "license": "https://www.pexels.com/license/"
+    },
+    "tomato-pasta": {
+      "file": "tomato-pasta.webp",
+      "source": "https://www.pexels.com/photo/a-plate-of-pasta-with-sauce-and-parmesan-cheese-14930722/",
+      "author": "Shameel mukkath",
+      "license": "https://www.pexels.com/license/"
+    },
+    "egg-sandwich": {
+      "file": "egg-sandwich.webp",
+      "source": "https://unsplash.com/photos/a-stack-of-toasted-sandwiches-with-eggs-and-cheese-Bh0qxeLRMRw",
+      "author": "Hybrid Storytellers",
+      "license": "https://unsplash.com/license"
+    },
+    "apple-baked": {
+      "file": "apple-baked.webp",
+      "source": "https://www.pexels.com/photo/faceless-woman-with-delicious-baked-apples-in-house-6210973/",
+      "author": "Tim Douglas",
+      "license": "https://www.pexels.com/license/"
+    },
+    "beans-stew": {
+      "file": "beans-stew.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Baked_beans_in_tomato_sauce.jpg",
+      "author": "Mk2010",
+      "license": "https://creativecommons.org/licenses/by-sa/3.0/"
+    }
+  },
+  "nutrition": {
+    "apple-oats": [
+      "331.1",
+      "11.7",
+      "8.4",
+      "53.8"
+    ],
+    "rice-porridge": [
+      "261.0",
+      "7.6",
+      "4.5",
+      "46.1"
+    ]
+  }
 }

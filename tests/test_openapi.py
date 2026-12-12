@@ -31,7 +31,7 @@ def test_openapi_describes_only_implemented_operations(client):
         "preferences/swipes/": {"post"},
         "preferences/swipes/undo/": {"post"},
         "preferences/favorites/": {"get"},
-        "preferences/favorites/{recipe_id}/": {"put"},
+        "preferences/favorites/{recipe_id}/": {"get", "put"},
         "meal-plans/": {"get", "post"},
         "meal-plans/{plan_id}/": {"get", "put", "delete"},
         "meal-plans/{plan_id}/slots/{day_index}/{meal_type}/": {"put", "delete"},

@@ -11,7 +11,7 @@ import {ShoppingController} from './controllers/shopping.js';
 import {NavigationController} from './controllers/navigation.js';
 
 export class FoodTinderApp {
-  constructor({root, dialog, toast, api, browser = globalThis.window, now = Date.now}) {
+  constructor({root, dialog, toast, api, browser = globalThis.window, now = () => performance.now()}) {
     this.root = root;
     this.dialog = dialog;
     this.toastElement = toast;
@@ -86,7 +86,7 @@ export class FoodTinderApp {
     const context = this.account.sessionContext();
     try {
       try {
-        const session = await this.api.getSession();
+        const session = await this.account.getSession();
         if (this.account.isCurrentSession(context)) this.account.setSession(session);
       } catch (error) {
         await this.handleError(error, () => this.account.isCurrentSession(context));
@@ -112,15 +112,16 @@ export class FoodTinderApp {
     if (!current()) return normalized;
     this.state.error = normalized;
     if (normalized.type === 'auth') {
+      if (normalized.details?.code === 'session_changed') {
+        await this.account.recheckSession(true);
+        this.toast('Сессия изменилась в другой вкладке. Проверьте аккаунт и повторите действие.');
+        return normalized;
+      }
       try {
-        const session = await this.api.getSession();
+        const session = await this.account.getSession();
         if (!current()) return normalized;
         this.account.setSession(session);
-        if (normalized.details?.code === 'session_changed') {
-          // Never replay the rejected operation against the newly active account.
-          await this.navigation.commitNavigation('auth', {replace: true});
-          this.toast('Сессия изменилась в другой вкладке. Проверьте аккаунт и повторите действие.');
-        } else this.render();
+        this.render();
       } catch {
         // Keep the original actionable error; show API errors without replacing server data.
       }
@@ -128,14 +129,14 @@ export class FoodTinderApp {
     return normalized;
   }
 
-  async runMutation(key, operation) {
-    if (this.state.busy) return;
+  async runMutation(key, operation, paint = () => this.render()) {
+    if (this.state.busy || this.state.checkingSession) return;
     const context = this.account.sessionContext();
     const mutation = {};
     this.mutation = mutation;
     this.state.busy = key;
     this.state.error = null;
-    this.render();
+    paint();
     try {
       await operation();
     } catch (error) {
@@ -144,7 +145,8 @@ export class FoodTinderApp {
       if (this.mutation === mutation) {
         this.mutation = null;
         this.state.busy = null;
-        this.render();
+        if (this.state.error) this.render();
+        else paint();
       }
     }
   }
@@ -161,7 +163,7 @@ export class FoodTinderApp {
         needsFavorites ? this.recipes.loadFavorites() : undefined,
       ]);
     }
-    if (view === 'favorites' && workspace) await this.recipes.loadFavorites();
+    if (view === 'favorites' && needsFavorites) await this.recipes.loadFavorites();
     if (view === 'auth' && this.state.session.authenticated) await this.account.loadAccount();
     if (view === 'plans' && workspace) await this.plans.loadEditorView();
     if (view === 'shopping' && workspace) await this.shopping.loadShoppingView();
@@ -181,6 +183,8 @@ export class FoodTinderApp {
     if (action === 'open-plans') return this.navigation.navigate('plans');
     if (action === 'show-auth') return this.account.showAuth('Войдите в существующий аккаунт или создайте новый.');
     if (action === 'retry-session') return this.account.retrySession();
+    if (action === 'recheck-session') return this.account.recheckSession(true);
+    if (this.state.checkingSession) return;
     if (action === 'dismiss-error') {
       this.state.error = null;
       return this.render();
@@ -192,6 +196,7 @@ export class FoodTinderApp {
       this.state.authTab = control.dataset.tab;
       this.state.authNotice = null;
       this.state.error = null;
+      this.state.accountErrorForm = null;
       return this.render();
     }
     if (action === 'toggle-password') {
@@ -235,7 +240,7 @@ export class FoodTinderApp {
       this.navigation.settleConfirmation(true);
       return this.dialog.close();
     }
-    if (action === 'recipe-detail') return this.recipes.openRecipeDetail(Number(control.dataset.recipeId));
+    if (action === 'recipe-detail') return this.recipes.openRecipeDetail(Number(control.dataset.recipeId), control);
     if (action === 'toggle-favorite') return this.recipes.toggleFavorite(Number(control.dataset.recipeId));
     if (action === 'swipe') return this.recipes.swipe(Number(control.dataset.recipeId), control.dataset.swipe);
     if (action === 'undo-swipe') return this.recipes.undoSwipe();
@@ -251,6 +256,11 @@ export class FoodTinderApp {
     if (action === 'duplicate-plan') return this.plans.duplicatePlan(Number(control.dataset.planId));
     if (action === 'delete-plan') return this.plans.deletePlan(Number(control.dataset.planId));
     if (action === 'discard-draft') return this.plans.discardDraft();
+    if (action === 'view-server-plan') return this.plans.showServerPlan();
+    if (action === 'jump-plan-day') {
+      event.preventDefault();
+      return this.plans.jumpToDay(control.dataset.dayIndex);
+    }
     if (action === 'plan-shopping') return this.shopping.openPlanShopping(Number(control.dataset.planId));
     if (action === 'save-and-navigate' || action === 'keep-draft-and-navigate') {
       return this.navigation.resolveNavigationDecision(action === 'save-and-navigate');
@@ -294,6 +304,7 @@ export class FoodTinderApp {
   }
 
   onInput(event) {
+    this.account.rememberField(event.target);
     if (Object.hasOwn(event.target.dataset, 'librarySearch')) {
       this.plans.transfer.cancel();
       this.plans.libraryQuery = event.target.value;
@@ -361,8 +372,7 @@ export class FoodTinderApp {
     if (['plan-date', 'plan-duration', 'plan-meal', 'plan-day-meal'].includes(change)) return this.plans.changePlanSettings(event.target);
     if (change === 'hide-purchased') {
       this.state.hidePurchased = event.target.checked;
-      this.render();
-      this.root.querySelector?.('[data-change="hide-purchased"]')?.focus({preventScroll: true});
+      this.shopping.paintPurchases();
       return;
     }
     if (change === 'shopping-plan') {

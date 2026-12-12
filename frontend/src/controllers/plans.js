@@ -6,7 +6,8 @@ import {DURATIONS, MEAL_LABELS} from '../constants.js';
 import {PlanDrafts} from '../state/plan-drafts.js';
 import {applyDailyMeals, compatibleFavorites, dailyMeals, duplicatePlanDraft, hasValidPlanDates, includedSlots, makePlanDraft, mealsForDay, planContentKey, planDraftPayload, slotFor} from '../utils/plans.js';
 import {planDrop, unavailableDraftSlot} from '../utils/plan-drop.js';
-import {draftStatus} from '../views/plans-view.js';
+import {draftStatus, renderServerPlan} from '../views/plans-view.js';
+import {renderStatus} from '../utils/dom.js';
 import {pickedRecipeTitle, renderPickerResults, renderSlotPicker} from '../views/slot-picker.js';
 
 export class PlansController {
@@ -22,11 +23,34 @@ export class PlansController {
     this.editRevision = 0;
     this.transferUndo = null;
     this.slotPicker = null;
+    this.root.addEventListener('focusin', (event) => this.revealFocusedControl(event.target));
     this.transfer = new PlanTransfer(this.root, this.browser, {
       getSource: (source, handle) => this.transferSource(source, handle),
       inspect: (context, target) => this.inspectTransfer(context, target),
       drop: (context, target) => this.applyTransfer(context, target),
     });
+  }
+
+  revealFocusedControl(target) {
+    if (this.state.view !== 'plans' || !target.closest?.('.plan-workspace')) return;
+    const height = this.browser?.innerHeight;
+    const initial = target.getBoundingClientRect?.();
+    if (!initial || !height) return;
+    if (initial.top < 0 || initial.bottom > height) target.scrollIntoView({block: 'nearest'});
+    const toolbar = this.root.querySelector?.('[data-editor-toolbar]');
+    const sticky = toolbar && this.browser.getComputedStyle(toolbar).position === 'sticky';
+    const bounds = sticky ? toolbar.getBoundingClientRect() : null;
+    const visibleTop = bounds && bounds.top <= 1 ? bounds.bottom : 0;
+    const top = target.getBoundingClientRect().top;
+    if (top < visibleTop + 8) this.browser.scrollBy(0, Math.floor(top - visibleTop - 8));
+  }
+
+  jumpToDay(dayIndex) {
+    const target = this.root.querySelector?.(dayIndex === undefined ? '#plan-days' : `#plan-day-${Number(dayIndex)}`);
+    if (!target) return;
+    target.scrollIntoView({block: 'start'});
+    target.focus({preventScroll: true});
+    this.revealFocusedControl(target);
   }
 
   prepareRender() {
@@ -69,7 +93,7 @@ export class PlansController {
       }
       await Promise.all([
         this.state.planDraft ? undefined : this.loadActivePlan(),
-        this.app.recipes.loadFavorites(),
+        this.state.favoritesStatus === 'ready' ? undefined : this.app.recipes.loadFavorites(),
       ]);
     }
   }
@@ -141,6 +165,7 @@ export class PlansController {
     Object.assign(this.state, {
       planMode: mode, activePlanId: planId, activePlan: null, planDraft: null,
       restoredDraft: false, draftStorageUnavailable: false,
+      planConflict: null,
       activePlanStatus: mode === 'edit' ? 'loading' : 'idle',
     });
   }
@@ -175,6 +200,8 @@ export class PlansController {
     this.app.beginRequest('recipe-detail');
     this.slotPicker = picker;
     this.dialog.innerHTML = renderSlotPicker(picker, this.state.favoritesStatus);
+    this.dialog.removeAttribute?.('aria-label');
+    this.dialog.setAttribute?.('aria-labelledby', 'dialog-title');
     if (!this.dialog.open) this.dialog.showModal();
     if (this.state.favoritesStatus === 'idle' || this.state.favoritesStatus === 'loading') {
       return this.loadPickerFavorites(picker);
@@ -241,6 +268,7 @@ export class PlansController {
     const servings = Number(draft.generationServings ?? 1);
     if (!Number.isInteger(servings) || servings < 1 || servings > 20) {
       this.app.toast('Укажите количество человек от 1 до 20.');
+      this.root.querySelector?.('#plan-auto-servings')?.focus();
       return;
     }
     if (replace && plan.slots.length
@@ -471,10 +499,34 @@ export class PlansController {
     if (this.state.planDraft !== planDraft) return;
     this.planDrafts.remove(session.id, planDraft.plan.id);
     this.state.error = null;
+    this.state.planConflict = null;
     this.state.planDraft = null;
     this.app.navigation.watchUnsavedChanges();
     if (planDraft.plan.id) await this.loadActivePlan();
     else await this.app.navigation.navigate('plans', {planMode: 'list', replace: true});
+  }
+
+  async showServerPlan() {
+    const id = this.state.planConflict;
+    if (!id || id !== this.editablePlanId() || this.state.busy || this.dialog.open) return;
+    const request = this.app.beginRequest('recipe-detail');
+    const current = () => this.dialog.open && this.app.isCurrentRequest('recipe-detail', request);
+    this.dialog.removeAttribute('aria-label');
+    this.dialog.setAttribute('aria-labelledby', 'dialog-title');
+    this.dialog.innerHTML = `<div class="dialog-content server-plan-preview">
+      <button type="button" class="dialog-close" data-action="close-dialog" aria-label="Закрыть" autofocus>×</button>
+      <h2 id="dialog-title">Сохранённая версия</h2><p>Ваш черновик остался в редакторе.</p>
+      <div data-server-plan>${renderStatus({kind: 'loading', title: 'Загружаем рацион'})}</div></div>`;
+    this.dialog.showModal();
+    const content = this.dialog.querySelector('[data-server-plan]');
+    try {
+      const plan = await this.app.api.getPlan(id);
+      if (current()) content.innerHTML = renderServerPlan(plan);
+    } catch (error) {
+      if (!current()) return;
+      if (error?.details?.code === 'session_changed') await this.app.handleError(error, current);
+      else content.innerHTML = renderStatus({kind: 'error', title: 'Сохранённая версия недоступна'});
+    }
   }
 
   async saveAndOpenShopping() {
@@ -519,10 +571,13 @@ export class PlansController {
         saved = plan.id ? await this.app.api.updatePlan(plan.id, payload) : await this.app.api.createPlan(payload);
       } catch (error) {
         if (error.status !== 409) throw error;
+        if (plan.id && this.app.account.isCurrentSession(context) && this.state.planDraft === planDraft) {
+          this.state.planConflict = plan.id;
+        }
         throw new ApiError({
           status: 409,
           message: plan.id
-            ? 'Рацион изменился в другой вкладке. Отмените изменения, чтобы загрузить сохранённую версию.'
+            ? 'Не удалось сохранить: версия рациона изменилась.'
             : 'Этот черновик уже был сохранён с другими данными. Проверьте список рационов.',
         });
       }
@@ -536,7 +591,7 @@ export class PlansController {
       this.state.plansStatus = 'idle';
       Object.assign(this.state, {
         activePlanId: saved.id, activePlan: saved, activePlanStatus: 'ready',
-        planMode: 'edit', planDraft: makePlanDraft(saved), restoredDraft: false, draftStorageUnavailable: false,
+        planMode: 'edit', planDraft: makePlanDraft(saved), restoredDraft: false, draftStorageUnavailable: false, planConflict: null,
       });
       this.app.navigation.watchUnsavedChanges();
       this.app.navigation.writeRoute(true);

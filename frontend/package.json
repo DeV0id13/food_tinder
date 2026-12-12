@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host localhost --port 5173",
     "start": "vite --host localhost --port 5173",
-    "test": "node --test tests/api-client.test.mjs tests/auto-plan.test.mjs tests/plan-drop.test.mjs tests/app-state.test.mjs tests/real-api.test.mjs tests/ui-helpers.test.mjs",
+    "test": "node --test tests/api-client.test.mjs tests/auto-plan.test.mjs tests/plan-drop.test.mjs tests/app-state.test.mjs tests/real-api.test.mjs tests/ui-helpers.test.mjs tests/photo-loader.test.mjs",
     "test:integration": "node --test tests/backend-integration.test.mjs",
     "lint": "eslint .",
     "build": "vite build",
