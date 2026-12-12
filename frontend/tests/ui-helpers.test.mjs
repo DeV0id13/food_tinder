@@ -111,7 +111,10 @@ test('empty and unavailable Django results render different states', () => {
 
 test('recipe detail uses the media URL from Django and renders a fallback without one', () => {
   const recipe = {title: 'Каша', image_url: '/media/recipes/oats.webp', ingredients: [], steps: []};
-  assert.match(renderRecipeDetail(recipe), /src="\/media\/recipes\/oats\.webp"/);
+  const pending = renderRecipeDetail(recipe);
+  assert.match(pending, /data-photo-url="\/media\/recipes\/oats\.webp"/);
+  assert.doesNotMatch(pending, /<img[^>]*\ssrc=/);
+  assert.match(pending, /role="progressbar"/);
   const noPhoto = renderRecipeDetail({...recipe, image_url: ''});
   assert.doesNotMatch(noPhoto, /<img\b/);
   assert.match(noPhoto, /Без фотографии/);

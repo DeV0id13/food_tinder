@@ -41,6 +41,7 @@ export class NavigationController {
       // A queued close event can arrive after another recipe has been opened.
       if (this.dialog.open) return;
       this.app.beginRequest('recipe-detail');
+      this.dialog.textContent = '';
       const picker = this.app.plans.slotPicker;
       this.navigationDecision = null;
       this.settleConfirmation(false);

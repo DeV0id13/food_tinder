@@ -1,4 +1,5 @@
 import {escapeAttr, escapeHtml} from '../utils/dom.js';
+import {renderPhoto} from '../components/photo.js';
 
 function invalid(state, form, name) {
   return state.accountErrorForm === form && state.error?.details?.[name]
@@ -89,6 +90,6 @@ export function renderAuthView(state) {
       ${state.authNotice ? `<div class="inline-notice" role="status">${escapeHtml(state.authNotice)}</div>` : ''}
       ${registering ? registerForm(state) : loginForm(state)}
     </section>
-    <img class="auth-photo" src="/assets/editorial/kitchen.webp" alt="" />
+    ${renderPhoto('/assets/editorial/kitchen.webp', 'auth-photo', {decorative: true})}
   </div>`;
 }

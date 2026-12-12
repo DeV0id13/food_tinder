@@ -396,23 +396,35 @@ main:focus { outline: none; }
 
 .feature-photo-wrap { grid-column: 2; min-width: 0; }
 
-.feature-photo,
-.tile-photo,
-.detail-photo,
-.auth-photo {
+.photo-frame {
+  position: relative;
+  display: block;
   width: 100%;
-  object-fit: cover;
+  overflow: hidden;
   background: var(--paper-deep);
 }
+
+.photo-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+  object-fit: cover;
+}
+
+.photo-frame[data-photo-state='ready'] > .photo-image { visibility: visible; }
 
 .feature-photo { aspect-ratio: 1.37; }
 .tile-photo { aspect-ratio: 1.4; }
 .detail-photo { aspect-ratio: 1.45; }
 
 /* Keep the photographer's watermark inside the frame. */
-.recipe-image[alt='Гречка с курицей'] { object-fit: contain; }
+.photo-image[alt='Гречка с курицей'] { object-fit: contain; }
 
 .recipe-photo-placeholder {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
   color: var(--muted);
@@ -420,8 +432,34 @@ main:focus { outline: none; }
   text-align: center;
 }
 
-.recipe-image[hidden],
-.recipe-image:not([hidden]) + .recipe-photo-placeholder { display: none; }
+ft-photo:not([data-photo-state='error']) > .recipe-photo-placeholder { display: none; }
+
+.photo-progress {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  color: var(--accent);
+  pointer-events: none;
+}
+
+.photo-frame[data-photo-state='loading'] > .photo-progress { display: grid; }
+.photo-progress svg { width: 34px; height: 34px; transform: rotate(-90deg); }
+.photo-progress circle { fill: none; stroke: currentColor; stroke-width: 2; }
+.photo-progress-track { opacity: 0.2; }
+.photo-progress-arc { stroke-dasharray: var(--photo-progress, 0) 100; stroke-linecap: round; }
+.photo-progress:not([aria-valuenow]) .photo-progress-arc { stroke-dasharray: 26 100; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .photo-frame[data-photo-state='loading'] .photo-progress:not([aria-valuenow]) svg {
+    animation: photo-progress-spin 850ms linear infinite;
+  }
+}
+
+@keyframes photo-progress-spin {
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(270deg); }
+}
 
 .feed-next {
   margin-top: 4rem;
@@ -680,9 +718,9 @@ legend { margin-bottom: 0.5rem; padding: 0; }
 }
 
 .slot-recipe p { color: var(--muted); font-size: 0.875rem; }
-.slot-photo, .picker-photo { width: 100%; height: 100%; object-fit: cover; background: var(--paper-deep); }
+.slot-photo { height: 100%; }
 .slot-photo-wrap { aspect-ratio: 1.25; }
-.slot-photo.recipe-photo-placeholder { font-size: 0.875rem; }
+.slot-photo .recipe-photo-placeholder { font-size: 0.875rem; }
 .slot-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.25rem; }
 .slot-card > .slot-actions { grid-column: -2 / -1; }
 
@@ -791,7 +829,7 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
 .picker-choice:hover .picker-card { border-color: var(--ink); }
 .picker-choice input:checked + .picker-card { outline: 2px solid var(--accent); background: var(--paper-deep); }
 .picker-choice input:focus-visible + .picker-card { outline: 3px solid var(--focus); outline-offset: 3px; }
-.picker-photo-wrap { aspect-ratio: 1.55; }
+.picker-photo { aspect-ratio: 1.55; }
 .picker-card-body { display: grid; gap: 0.2rem; padding: 0.6rem; min-width: 0; container-type: inline-size; overflow-wrap: anywhere; }
 .picker-card-body > span { color: var(--muted); font-weight: 400; }
 .picker-footer {
@@ -1298,11 +1336,11 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
 }
 
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-  .feature-photo.recipe-image, .tile-photo.recipe-image {
+  .feature-photo .photo-image, .tile-photo .photo-image {
     transition: transform 250ms var(--motion-ease);
   }
-  .feature-photo-wrap:hover .feature-photo.recipe-image,
-  .recipe-tile:hover .tile-photo.recipe-image { transform: scale(1.025); }
+  .feature-photo-wrap:hover .feature-photo .photo-image,
+  .recipe-tile:hover .tile-photo .photo-image { transform: scale(1.025); }
 }
 
 @keyframes dialog-enter {

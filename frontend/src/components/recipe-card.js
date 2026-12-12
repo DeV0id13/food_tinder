@@ -1,9 +1,9 @@
 import {difficultyLabel, formatIngredientQuantity, formatMealTypes, formatQuantity, formatUnit, nutritionItems} from '../utils/format.js';
-import {escapeAttr, escapeHtml, renderUnbrokenTitle} from '../utils/dom.js';
+import {escapeHtml, renderUnbrokenTitle} from '../utils/dom.js';
+import {renderPhoto} from './photo.js';
+
 export function picture(recipe, className, lazy = false, alt = recipe.title) {
-  const fallback = `<span class="${className} recipe-photo-placeholder">Без фотографии</span>`;
-  if (!recipe.image_url) return fallback;
-  return `<img class="${className} recipe-image" src="${escapeAttr(recipe.image_url)}" alt="${escapeAttr(alt)}" ${lazy ? 'loading="lazy"' : 'fetchpriority="high"'} />${fallback}`;
+  return renderPhoto(recipe.image_url, className, {alt, lazy});
 }
 
 function favoriteButton(recipe, isFavorite, busy) {
