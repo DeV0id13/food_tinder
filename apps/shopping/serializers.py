@@ -57,6 +57,9 @@ class ShoppingItemSerializer(serializers.Serializer):
 
 class ShoppingChecklistItemSerializer(ShoppingItemSerializer):
     purchased = serializers.BooleanField()
+    partially_purchased = serializers.BooleanField(
+        required=False, help_text="True, если отмечена только часть включающих продукт рационов."
+    )
 
 
 class ShoppingChecklistSerializer(serializers.Serializer):

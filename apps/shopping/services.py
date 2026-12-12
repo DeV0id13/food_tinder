@@ -70,10 +70,12 @@ def checklist(plan: MealPlan) -> tuple[list[ShoppingItem], set[int]]:
     }
 
 
-def invalidate_purchases(sender: type[MealPlan], plan: MealPlan, **kwargs: object) -> None:
-    if plan.purchased_ingredients.exists():
-        _, valid = checklist(plan)
-        plan.purchased_ingredients.exclude(ingredient_id__in=valid).delete()
+def invalidate_purchases(sender: type[MealPlan], plan: MealPlan, **kwargs: object) -> int:
+    if not plan.purchased_ingredients.exists():
+        return 0
+    _, valid = checklist(plan)
+    deleted, _ = plan.purchased_ingredients.exclude(ingredient_id__in=valid).delete()
+    return deleted
 
 
 def set_purchased(
@@ -126,6 +128,7 @@ def all_shopping_data(
     totals: dict[int, ShoppingTotal] = {}
     contributions: dict[int, list[Contribution]] = defaultdict(list)
     incomplete: set[int] = set()
+    complete: set[int] = set()
     for plan_id, plan_rows in groupby(rows.iterator(chunk_size=2000), key=itemgetter(0)):
         plan_totals = sum_plan_lines(
             PlannedLine(ingredient_id, name, unit, quantity, servings, base_servings)
@@ -140,10 +143,13 @@ def all_shopping_data(
             contributions[item.ingredient_id].append((plan_id, item))
             if marks.get((plan_id, item.ingredient_id)) != item.quantity_version:
                 incomplete.add(item.ingredient_id)
+            else:
+                complete.add(item.ingredient_id)
 
     items = [
         replace(
             item,
+            partially_purchased=item.ingredient_id in complete and item.ingredient_id in incomplete,
             quantity_version=sha256(
                 "|".join(
                     f"{plan_id}:{part.quantity_version}"

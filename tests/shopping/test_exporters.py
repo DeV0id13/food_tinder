@@ -34,8 +34,8 @@ def test_empty_csv_contains_header_only():
 
 
 def test_txt_lines():
-    assert render_txt(ITEMS).decode("utf-8") == "[ ] Рис — 400 g\n[ ] Молоко — 200 ml\n"
-    assert render_txt(ITEMS, {11}).decode("utf-8") == "[x] Рис — 400 g\n[ ] Молоко — 200 ml\n"
+    assert render_txt(ITEMS).decode("utf-8") == "[ ] Рис — 400 г\n[ ] Молоко — 200 мл\n"
+    assert render_txt(ITEMS, {11}).decode("utf-8") == "[x] Рис — 400 г\n[ ] Молоко — 200 мл\n"
 
 
 def test_empty_txt_has_message():
@@ -89,5 +89,15 @@ def test_all_export_formats_show_rounded_up_whole_grams_millilitres_and_pieces()
         ["Вода", "2129", "ml"],
     ]
     assert render_txt(items).decode("utf-8") == (
-        "[ ] Чеснок — 10 g\n[ ] Лимон — 3 pcs\n[ ] Вода — 2129 ml\n"
+        "[ ] Чеснок — 10 г\n[ ] Лимон — 3 шт.\n[ ] Вода — 2,129 л\n"
     )
+
+
+@pytest.mark.parametrize(
+    ("quantity", "unit", "expected"),
+    [(999, "g", "999 г"), (1000, "g", "1 кг"), (1254, "g", "1,254 кг"),
+     (1001, "ml", "1,001 л"), (2, "pcs", "2 шт.")],
+)
+def test_txt_matches_screen_units(quantity, unit, expected):
+    item = ShoppingItem(1, "Продукт", unit, Decimal(quantity))
+    assert render_txt([item]).decode() == f"[ ] Продукт — {expected}\n"

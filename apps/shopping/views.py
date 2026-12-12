@@ -89,7 +89,14 @@ def shopping_list(request: Request) -> Response:
     return Response(
         {
             "plan_id": plan_id,
-            "items": [{**row, "purchased": row["ingredient_id"] in purchased} for row in rows],
+            "items": [
+                {
+                    **row,
+                    "purchased": item.ingredient_id in purchased,
+                    **({"partially_purchased": True} if item.partially_purchased else {}),
+                }
+                for row, item in zip(rows, items, strict=True)
+            ],
         }
     )
 

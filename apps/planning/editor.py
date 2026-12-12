@@ -13,6 +13,7 @@ from apps.catalog.selectors import get_recipe
 from apps.preferences.selectors import favorite_recipe_ids, is_favorite
 
 from .models import MEAL_TYPES, MealPlan, MealPlanSlot
+from .selectors import get_locked_plan_for_user
 from .signals import plan_slots_changed
 
 
@@ -93,7 +94,11 @@ def remove_slot(plan: MealPlan, day_index: int, meal_type: str) -> None:
 
 
 def _replace_slots(
-    plan: MealPlan, slots: list[SlotData], existing: dict[tuple[int, str], MealPlanSlot]
+    plan: MealPlan,
+    slots: list[SlotData],
+    existing: dict[tuple[int, str], MealPlanSlot],
+    *,
+    copied_addresses: set[tuple[int, str, int]] | None = None,
 ) -> bool:
     desired: dict[tuple[int, str], tuple[int, int]] = {}
     for slot in slots:
@@ -120,7 +125,8 @@ def _replace_slots(
             recipe = old.recipe
         else:
             candidate = recipes.get(recipe_id)
-            if candidate is None or not candidate.is_active or recipe_id not in favorites:
+            copied = copied_addresses is not None and (day, meal, recipe_id) in copied_addresses
+            if candidate is None or not candidate.is_active or (recipe_id not in favorites and not copied):
                 raise ValidationError(
                     {"slots": [f"Day {day + 1}, {meal}: choose an active favorite recipe."]}
                 )
@@ -157,7 +163,12 @@ def _replace_slots(
 
 
 def create_plan(
-    user: User, config: PlanConfig, slots: list[SlotData], creation_key: UUID | None
+    user: User,
+    config: PlanConfig,
+    slots: list[SlotData],
+    creation_key: UUID | None,
+    *,
+    duplicate_from: int | None = None,
 ) -> tuple[MealPlan, bool]:
     """Create a plan or replay a matching request within the caller's transaction."""
     digest = ""
@@ -168,9 +179,10 @@ def create_plan(
         digest_config = {
             key: value for key, value in config.items() if key != "day_meals" or value is not None
         }
-        digest = sha256(
-            dumps([digest_config, slots], sort_keys=True, default=str).encode()
-        ).hexdigest()
+        digest_data: list[object] = [digest_config, slots]
+        if duplicate_from is not None:
+            digest_data.append(duplicate_from)
+        digest = sha256(dumps(digest_data, sort_keys=True, default=str).encode()).hexdigest()
         existing = (
             MealPlan.objects.select_for_update()
             .filter(user=user, creation_key=creation_key)
@@ -181,15 +193,22 @@ def create_plan(
                 raise PlanEditorConflict("This creation key was already used with different data.")
             return existing, False
 
+    copied_addresses = None
+    if duplicate_from is not None:
+        source = get_locked_plan_for_user(user=user, plan_id=duplicate_from)
+        copied_addresses = set(
+            source.slots.values_list("day_index", "meal_type", "recipe_id")
+        )
+
     plan = MealPlan.objects.create(
         user=user, creation_key=creation_key, creation_digest=digest, **config
     )
     if slots:
-        _replace_slots(plan, slots, {})
+        _replace_slots(plan, slots, {}, copied_addresses=copied_addresses)
     return plan, True
 
 
-def update_plan(plan: MealPlan, config: PlanConfig, slots: list[SlotData], version: int) -> None:
+def update_plan(plan: MealPlan, config: PlanConfig, slots: list[SlotData], version: int) -> int:
     """Apply the editor snapshot under the caller's plan lock."""
     existing = {
         (slot.day_index, slot.meal_type): slot for slot in plan.slots.select_related("recipe")
@@ -211,7 +230,7 @@ def update_plan(plan: MealPlan, config: PlanConfig, slots: list[SlotData], versi
             or len(desired_slots) != len(slots)
         ):
             raise PlanEditorConflict()
-        return
+        return 0
 
     for field, value in config.items():
         setattr(plan, field, value)
@@ -219,4 +238,9 @@ def update_plan(plan: MealPlan, config: PlanConfig, slots: list[SlotData], versi
     if config_changed or slots_changed:
         _increment_version(plan, *config)
     if slots_changed:
-        plan_slots_changed.send(sender=MealPlan, plan=plan)
+        return sum(
+            result
+            for _, result in plan_slots_changed.send(sender=MealPlan, plan=plan)
+            if isinstance(result, int)
+        )
+    return 0

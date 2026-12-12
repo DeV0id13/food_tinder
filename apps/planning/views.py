@@ -73,10 +73,15 @@ SLOT_ADDRESS = [
         201: MealPlanDetailSerializer,
         400: VALIDATION_ERROR,
         403: SESSION_REQUIRED,
+        404: NOT_FOUND,
         409: DetailErrorSerializer,
     },
     summary="Создать рацион или вернуть результат повторного запроса",
-    description="Если переданы slots, нужен creation_key. Повтор ключа с другими данными даёт 409.",
+    description=(
+        "Если переданы slots или duplicate_from, нужен creation_key. "
+        "При копировании проверяется принадлежность исходника. Повтор ключа "
+        "с другими данными даёт 409."
+    ),
 )
 @api_view(["GET", "POST"])
 def meal_plans(request: Request) -> Response:
@@ -95,8 +100,11 @@ def meal_plans(request: Request) -> Response:
     config = serializer.validated_data.copy()
     slots = config.pop("slots", [])
     creation_key = config.pop("creation_key", None)
+    duplicate_from = config.pop("duplicate_from", None)
     with transaction.atomic():
-        plan, created = create_plan(authenticated_user(request), config, slots, creation_key)
+        plan, created = create_plan(
+            authenticated_user(request), config, slots, creation_key, duplicate_from=duplicate_from
+        )
         prefetch_related_objects([plan], "slots__recipe")
         data = MealPlanDetailSerializer(plan).data
     return Response(data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
@@ -134,15 +142,18 @@ def meal_plan_detail(request: Request, plan_id: int) -> Response:
         if request.method == "DELETE":
             plan.delete()
             return Response(status=status.HTTP_204_NO_CONTENT)
+        invalidated_purchases = 0
         if request.method == "PUT":
             serializer = EditorUpdateSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
             config = serializer.validated_data.copy()
             version = config.pop("version")
             slots = config.pop("slots")
-            update_plan(plan, config, slots, version)
+            invalidated_purchases = update_plan(plan, config, slots, version)
         prefetch_related_objects([plan], "slots__recipe")
         data = MealPlanDetailSerializer(plan).data
+        if invalidated_purchases:
+            data["invalidated_purchases"] = invalidated_purchases
     return Response(data)
 
 

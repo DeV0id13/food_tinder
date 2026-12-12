@@ -91,7 +91,11 @@ def txt_rows(response):
     for line in lines:
         name, rest = line.removeprefix("[ ] ").rsplit(" — ", 1)
         quantity, unit = rest.split(" ")
-        rows.append((name, quantity, unit))
+        # TXT is for people; normalize it back to API base units for comparison.
+        base_unit, scale = {"г": ("g", 1), "мл": ("ml", 1), "шт.": ("pcs", 1),
+                            "кг": ("g", 1000), "л": ("ml", 1000)}[unit]
+        value = Decimal(quantity.replace(",", ".")) * scale
+        rows.append((name, str(int(value)), base_unit))
     return rows
 
 
@@ -465,7 +469,7 @@ class TestExport:
             response["Content-Disposition"] == f'attachment; filename="shopping-list-{plan.id}.txt"'
         )
         assert response.content.decode("utf-8") == (
-            "[x] Рис — 400 g\n[ ] Курица — 450 g\n[ ] Молоко — 200 ml\n"
+            "[x] Рис — 400 г\n[ ] Курица — 450 г\n[ ] Молоко — 200 мл\n"
         )
 
     @pytest.mark.parametrize(
@@ -622,12 +626,15 @@ def test_atomic_editor_preserves_unchanged_marks_and_updates_shopping(
     url = f"{PLANS}{plan.id}/"
     edited = client.put(url, body, format="json")
     assert edited.status_code == 200
+    assert "invalidated_purchases" not in edited.json()
     assert all(item["purchased"] for item in checklist_items(client, plan))
     body["version"] = edited.json()["version"]
     body["slots"].append(
         {"day_index": 0, "meal_type": "dinner", "recipe_id": other_recipe.id, "servings": 2},
     )
-    assert client.put(url, body, format="json").status_code == 200
+    changed = client.put(url, body, format="json")
+    assert changed.status_code == 200
+    assert changed.json()["invalidated_purchases"] == 1
     results = {
         item["name"]: (item["quantity"], item["purchased"])
         for item in checklist_items(client, plan)
@@ -703,13 +710,18 @@ def test_all_purchases_sync_and_detect_changed_contributions(client, owner, cont
 
     item = all_item()
     assert not item["purchased"]
+    assert item["partially_purchased"] is True
+    export = client.get(EXPORT, {"plan_id": "all", "file_type": "txt"})
+    assert export.content.decode("utf-8").startswith("[-] ")
     assert set_all(item, True).status_code == 204
     assert all_item()["purchased"]
+    assert not all_item().get("partially_purchased", False)
     export = client.get(EXPORT, {"plan_id": "all", "file_type": "txt"})
     assert export.content.decode("utf-8").startswith("[x] ")
     assert all(checklist_items(client, plan)[0]["purchased"] for plan in (first, second))
     assert set_all(item, False).status_code == 204
     assert not any(checklist_items(client, plan)[0]["purchased"] for plan in (first, second))
+    assert not all_item().get("partially_purchased", False)
     assert set_all(item, True).status_code == 204
     add_slot(create_plan(owner), recipe)
     assert not all_item()["purchased"]
