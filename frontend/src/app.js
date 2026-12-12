@@ -2,6 +2,7 @@ import {ApiError} from './api/errors.js';
 import {createInitialState, defaultCatalogFilters, defaultFavoriteFilters, hasWorkspace} from './state/state.js';
 import {readRoute} from './utils/routes.js';
 import {InterfaceMotion} from './utils/motion.js';
+import {showFeedIntroduction} from './utils/feed-introduction.js';
 import {renderShell} from './views/shell.js';
 import {renderLibraryResults} from './views/plan-library.js';
 import {AccountController} from './controllers/account.js';
@@ -11,9 +12,10 @@ import {ShoppingController} from './controllers/shopping.js';
 import {NavigationController} from './controllers/navigation.js';
 
 export class FoodTinderApp {
-  constructor({root, dialog, toast, api, browser = globalThis.window, now = () => performance.now()}) {
+  constructor({root, dialog, introDialog, toast, api, browser = globalThis.window, now = () => performance.now()}) {
     this.root = root;
     this.dialog = dialog;
+    this.introDialog = introDialog;
     this.toastElement = toast;
     this.api = api;
     this.browser = browser;
@@ -54,6 +56,10 @@ export class FoodTinderApp {
     this.renderedSwipe = this.state.lastSwipe;
     this.recipes.updateSwipeNotice();
     this.recipes.syncDetailFavorite();
+    if (this.state.view === 'feed' && !this.state.initialLoading && !this.state.checkingSession
+      && !this.dialog.open) {
+      showFeedIntroduction(this.introDialog, this.browser);
+    }
   }
 
   beginRequest(key) {
@@ -242,7 +248,7 @@ export class FoodTinderApp {
     }
     if (action === 'recipe-detail') return this.recipes.openRecipeDetail(Number(control.dataset.recipeId), control);
     if (action === 'toggle-favorite') return this.recipes.toggleFavorite(Number(control.dataset.recipeId));
-    if (action === 'swipe') return this.recipes.swipe(Number(control.dataset.recipeId), control.dataset.swipe);
+    if (action === 'swipe') return this.recipes.swipe(Number(control.dataset.recipeId), control.dataset.swipe, {keyboard: event.detail === 0});
     if (action === 'undo-swipe') return this.recipes.undoSwipe();
     if (action === 'logout') return this.account.logout();
     if (action === 'pick-slot') return this.plans.openSlotPicker(Number(control.dataset.planId), Number(control.dataset.dayIndex), control.dataset.mealType);

@@ -234,7 +234,7 @@ export class RecipesController {
     if (animate && this.state.view === 'favorites') this.app.motion.page('favorites');
   }
 
-  async swipe(recipeId, action) {
+  async swipe(recipeId, action, {keyboard = false} = {}) {
     if (this.state.busy) return;
     const context = this.app.account.sessionContext();
     if (!hasWorkspace(this.state.session)) return this.app.account.retrySession();
@@ -270,14 +270,27 @@ export class RecipesController {
     this.finishFavoriteCheck(recipeId);
     if (!succeeded || !this.app.account.isCurrentSession(context)) return;
     const entered = this.app.motion.enterFeed(recipeId);
-    this.focusUndo();
+    if (keyboard) this.focusSwipeAction(action);
+    else this.focusUndo();
     await this.loadFeed(false);
     if (this.app.account.isCurrentSession(context) && !this.state.busy && this.state.view === 'feed') {
-      const focusedUndo = this.browser?.document?.activeElement?.dataset?.action === 'undo-swipe';
+      const focused = this.browser?.document?.activeElement?.dataset;
+      const focusedUndo = focused?.action === 'undo-swipe';
+      const focusedSwipe = focused?.action === 'swipe' ? focused.swipe : null;
+      const focusedFallback = ['open-recipes', 'retry-feed'].includes(focused?.action);
       this.app.render();
       this.app.motion.enterFeed(entered);
       if (focusedUndo) this.focusUndo();
+      else if (focusedSwipe || (keyboard && focusedFallback)) this.focusSwipeAction(focusedSwipe || action);
     }
+  }
+
+  focusSwipeAction(action) {
+    if (this.state.view !== 'feed') return;
+    const target = this.root.querySelector?.(`.feature-recipe [data-swipe="${action}"]`)
+      ?? this.root.querySelector?.('[data-action="open-recipes"], [data-action="retry-feed"]')
+      ?? this.root.querySelector?.('#main-content');
+    target?.focus({preventScroll: true});
   }
 
   focusUndo() {
@@ -424,17 +437,27 @@ export class RecipesController {
     }
   }
 
+  bookmarkFocusIndex(section, active) {
+    const results = this.root.querySelector?.(`[data-${section}-results]`);
+    return Math.max(0, [...(results?.querySelectorAll?.('[data-action="toggle-favorite"]') ?? [])].indexOf(active));
+  }
+
   paintCatalogPreservingBookmark() {
     const active = this.browser?.document?.activeElement;
     const id = active?.dataset?.action === 'toggle-favorite' ? active.dataset.recipeId : null;
+    const index = this.bookmarkFocusIndex('catalog', active);
     this.paintCatalog();
-    this.restoreBookmarkFocus(id, 'catalog');
+    this.restoreBookmarkFocus(id, 'catalog', index);
   }
 
-  restoreBookmarkFocus(id, section) {
+  restoreBookmarkFocus(id, section, index = 0) {
     if (!id) return;
-    const button = this.root.querySelector?.(`[data-action="toggle-favorite"][data-recipe-id="${id}"]`);
-    (button ?? this.root.querySelector?.(`[data-${section}-results]`))?.focus({preventScroll: true});
+    const results = this.root.querySelector?.(`[data-${section}-results]`);
+    const exact = results?.querySelector?.(`[data-action="toggle-favorite"][data-recipe-id="${id}"]`);
+    const buttons = [...(results?.querySelectorAll?.('[data-action="toggle-favorite"]') ?? [])];
+    const next = exact ?? buttons[Math.min(index, buttons.length - 1)]
+      ?? results?.querySelector?.('[data-action]') ?? results;
+    (next ?? this.root.querySelector?.('#main-content'))?.focus({preventScroll: true});
   }
 
   paintFavorites() {
@@ -442,10 +465,11 @@ export class RecipesController {
       this.normalizeFavoritePage();
       if (!this.root.querySelector?.('[data-favorites-results]')) return this.app.render();
       const active = this.browser?.document?.activeElement;
+      const results = this.root.querySelector?.('[data-favorites-results]');
+      const focusedBookmark = active?.dataset?.action === 'toggle-favorite' && results?.contains?.(active);
+      const index = this.bookmarkFocusIndex('favorites', active);
       this.updateFavoriteResults({reset: false});
-      if (active?.dataset?.action === 'toggle-favorite') {
-        this.restoreBookmarkFocus(active.dataset.recipeId, 'favorites');
-      }
+      if (focusedBookmark) this.restoreBookmarkFocus(active.dataset.recipeId, 'favorites', index);
     } else {
       for (const button of this.root.querySelectorAll?.('[data-action="toggle-favorite"]') ?? []) {
         this.syncBookmark(button);
