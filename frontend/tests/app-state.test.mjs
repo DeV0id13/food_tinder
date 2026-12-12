@@ -135,6 +135,7 @@ test('plan save is bound to the open editor and blocks duplicate saves or naviga
     getPlan: () => assert.fail('Changed editor before the save finished'),
   });
   editSavedPlan(app, savedPlan(1));
+  editTitle(app, 'Новая версия');
   const saving = app.plans.savePlan();
   await app.plans.savePlan();
   await app.plans.openPlanEditor('edit', 2);
@@ -510,6 +511,7 @@ test('visual picker stages the exact slot, rejects stale triggers and writes onl
     },
   });
   preparePicker(app);
+  app.state.planDraft.generationServings = 4;
   app.plans.openSlotPicker(2, 1, 'lunch');
   assert.equal(app.dialog.open, false);
   app.plans.openSlotPicker(1, 1, 'lunch');
@@ -517,7 +519,7 @@ test('visual picker stages the exact slot, rejects stale triggers and writes onl
   assert.match(app.dialog.innerHTML, /\/media\/soup.webp/);
   assert.match(app.dialog.innerHTML, /25 мин/);
   assert.match(app.dialog.innerHTML, /aria-label="Закрыть выбор блюда"/);
-  assert.match(app.dialog.innerHTML, /min="1" max="20"/);
+  assert.match(app.dialog.innerHTML, /min="1" max="20" step="1" value="4"/);
   assert.doesNotMatch(app.dialog.innerHTML, /Омлет/);
   app.onInput({target: {dataset: {input: 'picker-search'}, value: 'омлет'}});
   assert.match(app.dialog.querySelector('[data-picker-results]').innerHTML, /Ничего не найдено/);
@@ -873,7 +875,8 @@ test('new plan stays local until explicit save and survives a failed save with t
 
 test('unsaved navigation can be canceled and an accepted Back keeps the draft for Forward', async () => {
   const browser = createBrowser('/plans');
-  const api = {getSession: async () => userA, getPlan: async () => savedPlan()};
+  const api = {getSession: async () => userA, getPlan: async () => savedPlan(),
+    getPlans: async () => [savedPlan()]};
   const app = createApp(api, browser);
   await app.start();
   await app.plans.openPlanEditor('edit', 1);
@@ -890,16 +893,22 @@ test('unsaved navigation can be canceled and an accepted Back keeps the draft fo
   browser.history.back();
   await app.navigation.resolveNavigationDecision(false);
   assert.equal(browser.location.search, '');
+  await new Promise(setImmediate);
+  assert.match(app.root.innerHTML, /Продолжить черновик/);
   browser.history.forward();
   await new Promise(setImmediate);
   assert.equal(browser.location.search, '?plan_id=1');
   assert.equal(app.state.planDraft.plan.title, 'Мой черновик');
 });
 
-test('duplicate uses eligible source slots only, writes no plan and clears private drafts on account change', async () => {
+test('duplicate keeps active source recipes outside favorites, omits inactive recipes and clears private drafts on account change', async () => {
   const source = savedPlan(1, [
-    {day_index: 0, meal_type: 'lunch', recipe_id: 2, recipe_title: 'Суп', servings: 3},
-    {day_index: 1, meal_type: 'lunch', recipe_id: 3, recipe_title: 'Личный рецепт', servings: 1},
+    {day_index: 0, meal_type: 'lunch', recipe_id: 2, recipe_title: 'Суп', servings: 3,
+      recipe_is_active: true, recipe_meal_types: ['lunch']},
+    {day_index: 1, meal_type: 'lunch', recipe_id: 3, recipe_title: 'Личный рецепт', servings: 1,
+      recipe_is_active: true, recipe_meal_types: ['lunch']},
+    {day_index: 2, meal_type: 'lunch', recipe_id: 4, recipe_title: 'Неактивный рецепт', servings: 1,
+      recipe_is_active: false, recipe_meal_types: ['lunch']},
   ]);
   const browser = createBrowser('/plans');
   const app = createApp({
@@ -910,9 +919,10 @@ test('duplicate uses eligible source slots only, writes no plan and clears priva
   await app.start();
   await app.plans.duplicatePlan(1);
   assert.equal(browser.location.search, '?draft=new');
-  assert.deepEqual(app.state.planDraft.plan.slots, source.slots.slice(0, 1));
+  assert.deepEqual(app.state.planDraft.plan.slots, source.slots.slice(0, 2));
+  assert.equal(app.state.planDraft.duplicateFrom, source.id);
   assert.match(app.root.innerHTML, /Пропущено блюд · 1/);
-  assert.match(app.root.innerHTML, /1 из 3 приёмов пищи заполнено/);
+  assert.match(app.root.innerHTML, /2 из 3 приёмов пищи заполнено/);
   assert.equal(browser.sessionStorage.length, 1);
   app.account.setSession(userB);
   app.render();
@@ -1672,6 +1682,8 @@ test('save and open shopping navigates only after successful creation and skips 
   assert.equal(app.state.shoppingPlanId, 3);
   assert.equal(app.state.view, 'shopping');
   await app.plans.openPlanEditor('edit', 3);
+  assert.match(app.root.innerHTML, /data-save-plan disabled/);
+  assert.equal(await app.plans.savePlan(), 3);
   await app.plans.saveAndOpenShopping();
   assert.equal(saves, 1);
   assert.equal(app.state.view, 'shopping');
@@ -1696,4 +1708,89 @@ test('registration keeps a guest draft and returns to the new-plan editor', asyn
   assert.equal(app.state.view, 'plans');
   assert.equal(app.state.planMode, 'new');
   assert.equal(app.state.planDraft.plan.title, 'Гостевой рацион');
+});
+
+test('collection history restores the prior scroll after loading the correct results', async () => {
+  const browser = createBrowser('/recipes?offset=30');
+  browser.scrollY = 0;
+  browser.scrollTo = (_x, y) => { browser.scrollY = y; };
+  browser.history.scrollRestoration = 'auto';
+  const page = recipePage([{id: 31, title: 'Суп'}], {count: 31});
+  const app = createApp({getSession: async () => userA, getRecipes: async () => page}, browser);
+  await app.start();
+  assert.equal(browser.history.scrollRestoration, 'manual');
+  browser.scrollY = 3651;
+  await app.navigation.navigate('favorites');
+  browser.scrollY = 208;
+  browser.history.back();
+  await new Promise(setImmediate);
+  assert.equal(app.state.view, 'recipes');
+  assert.equal(app.state.catalogOffset, 30);
+  assert.equal(browser.scrollY, 3651);
+  browser.history.forward();
+  await new Promise(setImmediate);
+  assert.equal(browser.scrollY, 208);
+});
+
+test('keyboard swipes keep the next action focused instead of Undo', async () => {
+  const browser = createBrowser('/');
+  browser.document = Object.assign(new EventTarget(), {hidden: false});
+  const all = [{id: 1, title: 'Первое'}, {id: 2, title: 'Второе'}, {id: 3, title: 'Третье'}];
+  const liked = new Set();
+  const app = createApp({
+    getSession: async () => guestWorkspace,
+    getFeed: async () => recipePage(all.filter(({id}) => !liked.has(id))),
+    swipe: async (id) => { liked.add(id); return {undo_token: String(id), undo_remaining_ms: 5000}; },
+  }, browser);
+  const action = {dataset: {action: 'swipe', swipe: 'like'}, focus() { browser.document.activeElement = this; }};
+  const undo = {dataset: {action: 'undo-swipe'}, focus() { browser.document.activeElement = this; }};
+  app.root.querySelector = (selector) => selector === '.feature-recipe [data-swipe="like"]' ? action
+    : selector === '[data-action="undo-swipe"]' ? undo : null;
+  await app.start();
+  await app.recipes.swipe(1, 'like', {keyboard: true});
+  assert.equal(browser.document.activeElement, action);
+  await app.recipes.swipe(2, 'like', {keyboard: true});
+  assert.equal(browser.document.activeElement, action);
+  assert.deepEqual([...liked], [1, 2]);
+  assert.equal(app.state.feed.results[0].id, 3);
+});
+
+test('mixed shopping marks roll back accurately and recalculation notices are consumed once', async () => {
+  let failed = true;
+  const mixed = {ingredient_id: 7, name: 'Рис', purchased: false, partially_purchased: true, quantity_version: 'v1'};
+  const app = createApp({
+    getShoppingList: async (plan_id) => ({plan_id, items: [mixed]}),
+    setPurchased: async () => { if (failed) throw networkError(); },
+  });
+  app.state.view = 'shopping';
+  app.state.shoppingPlanId = 'all';
+  app.shopping.noteRecalculation(1, 2);
+  await app.shopping.loadShopping();
+  assert.match(app.messages.at(-1), /сброшено отметок: 2/);
+  const count = app.messages.length;
+  await app.shopping.loadShopping();
+  assert.equal(app.messages.length, count);
+  await app.shopping.setPurchased('all', 7, true);
+  assert.equal(app.state.shopping.items[0].partially_purchased, true);
+  assert.equal(app.state.shopping.items[0].purchased, false);
+  failed = false;
+  await app.shopping.setPurchased('all', 7, true);
+  assert.equal(app.state.shopping.items[0].partially_purchased, false);
+  assert.equal(app.state.shopping.items[0].purchased, true);
+});
+
+test('first-visit introduction waits for the feed rather than opening over a deep link', async () => {
+  const browser = createBrowser('/shopping');
+  const app = createApp({getSession: async () => guestWorkspace}, browser);
+  app.introDialog = Object.assign(new EventTarget(), {
+    open: false, showModal() { this.open = true; },
+  });
+  await app.start();
+  assert.equal(app.introDialog.open, false);
+  await app.navigation.navigate('feed');
+  assert.equal(app.introDialog.open, true);
+  app.introDialog.open = false;
+  await app.navigation.navigate('recipes');
+  await app.navigation.navigate('feed');
+  assert.equal(app.introDialog.open, false);
 });

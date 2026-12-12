@@ -54,7 +54,7 @@ def test_openapi_describes_only_implemented_operations(client):
     components = schema["components"]["schemas"]
     assert set(components["FeedPage"]["properties"]) == {"count", "previous", "next", "results"}
     assert components["MealPlanDetail"]["properties"]["slots"]["items"]["$ref"].endswith(
-        "/MealPlanSlot"
+        "/MealPlanDetailSlot"
     )
     export = paths["/api/v1/shopping-list/export/"]["get"]
     assert set(export["responses"]["200"]["content"]) == {"text/csv", "text/plain"}

@@ -134,6 +134,7 @@ export class AccountController {
     if (reset || session.id !== this.state.session.id
       || session.authenticated !== this.state.session.authenticated) {
       this.sessionGeneration += 1;
+      if (previous.id !== session.id) this.app.navigation.historyScroll.clear();
       this.app.motion.reset();
       this.app.shopping.resetPending();
       this.app.plans.transfer.cancel();

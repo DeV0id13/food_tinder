@@ -1052,7 +1052,9 @@ dialog:has(.slot-picker) { width: min(54rem, calc(100% - 2rem)); }
 }
 .plan-auto-fill h3 { font-size: 1.55rem; }
 .plan-auto-fill label { max-width: 20rem; }
-.plan-auto-fill input { max-width: 9rem; }
+.plan-default-servings { padding-block: 0.75rem; }
+.plan-default-servings label { display: grid; gap: 0.35rem; max-width: 20rem; }
+.plan-default-servings input { max-width: 9rem; }
 .plan-auto-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.65rem 1rem; }
 .active-plan-header .plan-progress { margin-top: 0.65rem; }
 .draft-status { color: var(--muted); font-size: 0.875rem; }

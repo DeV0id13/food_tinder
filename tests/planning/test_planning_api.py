@@ -413,6 +413,45 @@ class TestPlanningAPI:
         plan = MealPlan.objects.get(user=user)
         assert sorted(outcomes) == [(200, plan.id), (201, plan.id)]
 
+    def test_duplicate_accepts_only_active_source_slots_from_owned_plan(self):
+        owner = self.create_user()
+        other = self.create_user("other-copy@example.com")
+        recipe = self.create_recipe()
+        unrelated = self.create_recipe(number=2)
+        source = self.create_plan(owner)
+        MealPlanSlot.objects.create(
+            plan=source, day_index=0, meal_type="lunch", recipe=recipe, servings=3
+        )
+        self.login(owner)
+        detail = self.client.get(f"{BASE}{source.id}/").json()["slots"][0]
+        assert detail["recipe_is_active"] is True
+        assert "lunch" in detail["recipe_meal_types"]
+        payload = {
+            "start_date": "2027-01-02",
+            "duration_days": 1,
+            "enabled_meals": ["lunch"],
+            "slots": [
+                {"day_index": 0, "meal_type": "lunch", "recipe_id": recipe.id, "servings": 3}
+            ],
+            "creation_key": str(uuid4()),
+            "duplicate_from": source.id,
+        }
+        created = self.client.post(BASE, payload, format="json")
+        assert created.status_code == 201
+        assert created.json()["slots"][0]["recipe_id"] == recipe.id
+        assert created.json()["slots"][0]["servings"] == 3
+        assert self.client.post(BASE, payload, format="json").status_code == 200
+        payload["creation_key"] = str(uuid4())
+        payload["slots"][0]["recipe_id"] = unrelated.id
+        assert self.client.post(BASE, payload, format="json").status_code == 400
+        payload["slots"][0]["recipe_id"] = recipe.id
+        payload["duplicate_from"] = self.create_plan(other).id
+        assert self.client.post(BASE, payload, format="json").status_code == 404
+        payload["duplicate_from"] = source.id
+        recipe.is_active = False
+        recipe.save(update_fields=["is_active"])
+        assert self.client.post(BASE, payload, format="json").status_code == 400
+
     def test_create_plan_returns_detail_with_empty_slots(self):
         user = self.create_user()
         self.login(user)

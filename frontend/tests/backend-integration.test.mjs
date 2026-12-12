@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {FoodTinderApp} from '../src/app.js';
+import {formatShoppingQuantity} from '../src/utils/format.js';
 import {ApiClient} from '../src/api/api-client.js';
 import {RealApi} from '../src/api/real-api.js';
 
@@ -82,7 +83,8 @@ test('real proxy persists favorites and plans across independent sessions and ex
       const file = await api.downloadShoppingList(planId, type);
       assert.equal(file.filename, `shopping-list-${planId}.${type}`);
       const text = await file.blob.text();
-      assert.ok(text.includes(updated.items[0].quantity));
+      const item = updated.items[0];
+      assert.ok(text.includes(type === 'txt' ? formatShoppingQuantity(item.quantity, item.unit) : item.quantity));
     }
 
     const registered = await api.register({...account, first_name: 'Тест'});

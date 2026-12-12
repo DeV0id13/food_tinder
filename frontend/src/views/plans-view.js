@@ -42,12 +42,12 @@ function progress(plan) {
   </div>`;
 }
 
-function savedPlans(state) {
+function savedPlans(state, {newDraft = false, draftIds = []} = {}) {
   const {plans} = state;
   const disabled = state.busy ? 'disabled' : '';
   return `<header class="page-heading plans-heading">
     <div><h1>Мои рационы</h1><p class="muted">Сохранено: ${counted(plans.length, 'рацион', 'рациона', 'рационов')}</p></div>
-    ${plans.length ? `<button class="button button-primary" data-action="new-plan" ${disabled}>Создать рацион</button>` : ''}
+    ${plans.length ? `<button class="button button-primary" data-action="new-plan" ${disabled}>${newDraft ? 'Продолжить черновик' : 'Создать рацион'}</button>` : ''}
   </header>
     ${plans.length ? `<div class="saved-plan-grid">${plans.map((plan) => `<article class="saved-plan">
       <header><h2>${renderUnbrokenTitle(planTitle(plan))}</h2>
@@ -55,14 +55,15 @@ function savedPlans(state) {
       </header>
       ${progress(plan)}
       <div class="plan-card-actions">
-        <button class="button button-secondary" data-action="edit-plan" data-plan-id="${plan.id}" ${disabled}>Редактировать</button>
+        <button class="button button-secondary" data-action="edit-plan" data-plan-id="${plan.id}" ${disabled}>${draftIds.includes(plan.id) ? 'Продолжить черновик' : 'Редактировать'}</button>
         <button class="button button-secondary" data-action="plan-shopping" data-plan-id="${plan.id}" ${disabled}>Список покупок</button>
         <button class="text-button" data-action="duplicate-plan" data-plan-id="${plan.id}" ${disabled}>Дублировать</button>
         <button class="text-button plan-delete" data-action="delete-plan" data-plan-id="${plan.id}" ${disabled}>Удалить</button>
       </div>
     </article>`).join('')}</div>` : renderStatus({
-      title: 'Рационов пока нет', text: 'Составьте меню на один, три или семь дней.',
-      action: 'new-plan', actionLabel: 'Создать первый рацион',
+      title: newDraft ? 'Есть несохранённый черновик' : 'Рационов пока нет',
+      text: newDraft ? 'Продолжите составлять рацион.' : 'Составьте меню на один, три или семь дней.',
+      action: 'new-plan', actionLabel: newDraft ? 'Продолжить черновик' : 'Создать первый рацион',
     })}`;
 }
 
@@ -119,7 +120,7 @@ function planEditor(state, library) {
     <div class="editor-toolbar" data-editor-toolbar>
       <p class="draft-status" data-draft-status tabindex="-1" role="status">${draftStatus(state)}</p>
       <div class="plan-editor-actions">
-        <button class="button button-primary" type="submit" form="plan-editor" ${disabled}>Сохранить рацион</button>
+        <button class="button button-primary" type="submit" form="plan-editor" data-save-plan ${disabled || (plan.id && !dirty ? 'disabled' : '')}>Сохранить рацион</button>
         <button class="button button-secondary" type="submit" form="plan-editor" data-save-shopping ${disabled}>${plan.id && !dirty ? 'Перейти к покупкам' : 'Сохранить и перейти к покупкам'}</button>
         <button class="text-button" type="button" data-action="discard-draft" ${disabled}
           ${plan.id && !dirty ? 'hidden' : ''}>Отменить изменения</button>
@@ -153,20 +154,22 @@ function planEditor(state, library) {
             </div></fieldset>
           </fieldset>
         </form>
-          <section class="plan-auto-fill" aria-labelledby="auto-fill-title">
-            <h3 id="auto-fill-title">Автоматически подобрать блюда</h3>
-            <p class="muted">Выберите период и приёмы пищи для каждого дня, затем укажите количество человек. Мы заполним меню блюдами из избранного без частых повторов.</p>
-            <label for="plan-auto-servings">Человек (порций на каждое блюдо)
+          <div class="plan-default-servings">
+            <label for="plan-auto-servings">Порций на новое блюдо
               <input id="plan-auto-servings" type="number" min="1" max="20" step="1"
                 data-change="plan-auto-servings" value="${escapeAttr(state.planDraft.generationServings ?? 1)}" ${disabled} />
             </label>
+          </div>
+          <section class="plan-auto-fill" aria-labelledby="auto-fill-title">
+            <h3 id="auto-fill-title">Автоматически подобрать блюда</h3>
+            <p class="muted">Заполним меню блюдами из избранного без частых повторов.</p>
             <div class="plan-auto-actions">
               <button class="button button-secondary" type="button" data-action="auto-fill-plan" ${disabled}>Заполнить пустые слоты</button>
               <button class="text-button" type="button" data-action="regenerate-plan" ${disabled}>Пересобрать меню</button>
             </div>
             <p class="muted" role="status" aria-live="polite">${escapeHtml(state.planDraft.generationNotice || 'Все изменения останутся черновиком до нажатия «Сохранить рацион».')}</p>
           </section>
-          ${omitted ? `<p class="inline-notice">Пропущено блюд · ${omitted}. Для копии доступны опубликованные рецепты из избранного, подходящие для этого приёма пищи.</p>` : ''}
+          ${omitted ? `<p class="inline-notice">Пропущено блюд · ${omitted}. Некоторые блюда сняты с публикации или больше не подходят для этого приёма пищи.</p>` : ''}
       </div>
       ${renderPlanLibrary(state, library)}
       <section class="active-plan" aria-labelledby="plan-menu-title">
@@ -203,7 +206,7 @@ export function renderPlansView(state, library = {query: '', open: true}) {
     if (state.plansStatus === 'loading' || state.plansStatus === 'idle') {
       return renderStatus({kind: 'loading', title: 'Загружаем рационы'});
     }
-    return state.plansStatus === 'error' ? renderPlansError(state) : savedPlans(state);
+    return state.plansStatus === 'error' ? renderPlansError(state) : savedPlans(state, library);
   }
   if (state.activePlanStatus === 'loading') return renderStatus({kind: 'loading', title: 'Загружаем рацион'});
   if (state.activePlanStatus === 'error') {

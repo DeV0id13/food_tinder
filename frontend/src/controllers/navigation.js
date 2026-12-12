@@ -14,6 +14,11 @@ export class NavigationController {
     this.authReturnPlanId = null;
     this.authReturnPlanMode = null;
     this.historyIndex = this.browser?.history.state?.foodTinderIndex ?? 0;
+    this.historyScroll = new Map();
+    this.pendingScrollRestore = null;
+    if (this.browser?.history && 'scrollRestoration' in this.browser.history) {
+      this.browser.history.scrollRestoration = 'manual';
+    }
     this.historyReturn = null;
     this.historyReplay = null;
     this.confirmUnload = (event) => {
@@ -53,7 +58,11 @@ export class NavigationController {
         const trigger = opener.trigger?.isConnected ? opener.trigger
           : (opener.trigger?.id && this.browser?.document?.getElementById(opener.trigger.id))
             || this.root.querySelector?.(`[data-action="recipe-detail"][data-recipe-id="${opener.id}"]`);
-        (trigger ?? this.root.querySelector?.('#main-content'))?.focus({preventScroll: true});
+        if (trigger) trigger.focus({preventScroll: true});
+        else if (['favorites', 'recipes'].includes(opener.view)) {
+          this.app.recipes.restoreBookmarkFocus(String(opener.id),
+            opener.view === 'favorites' ? 'favorites' : 'catalog');
+        } else this.root.querySelector?.('#main-content')?.focus({preventScroll: true});
       }
     });
   }
@@ -73,12 +82,44 @@ export class NavigationController {
     }
   }
 
+  rememberScroll() {
+    if (!Number.isFinite(this.browser?.scrollY) || this.state.checkingSession) return;
+    if (this.state.view === 'recipes' && this.state.catalogStatus !== 'ready') return;
+    if (this.state.view === 'favorites' && this.state.favoritesStatus !== 'ready') return;
+    this.historyScroll.set(this.historyIndex, {
+      owner: this.state.session.id, y: this.browser.scrollY,
+    });
+    if (this.historyScroll.size > 200) this.historyScroll.delete(this.historyScroll.keys().next().value);
+  }
+
+  restoreScroll() {
+    const pending = this.pendingScrollRestore;
+    if (!pending) return;
+    if (pending.index !== this.historyIndex || pending.view !== this.state.view
+      || pending.owner !== this.state.session.id) {
+      this.pendingScrollRestore = null;
+      return;
+    }
+    const ready = pending.view === 'recipes' ? this.state.catalogStatus : this.state.favoritesStatus;
+    if (ready !== 'ready') return;
+    this.pendingScrollRestore = null;
+    const saved = this.historyScroll.get(this.historyIndex);
+    if (saved?.owner === this.state.session.id) this.browser?.scrollTo?.(0, saved.y);
+  }
+
   writeRoute(replace = false) {
     if (!this.browser) return;
     const {pathname, search} = this.browser.location;
     const url = routeUrl(this.state.view, this.state, this.authReturnView, this.authReturnPlanId, this.authReturnPlanMode);
     if (url === pathname + search) return;
-    if (!replace) this.historyIndex++;
+    if (!replace) {
+      this.rememberScroll();
+      this.historyIndex++;
+      // A new push after Back replaces the abandoned forward history.
+      for (const index of this.historyScroll.keys()) {
+        if (index >= this.historyIndex) this.historyScroll.delete(index);
+      }
+    }
     const data = {...this.browser.history.state, foodTinderIndex: this.historyIndex};
     if (replace) this.browser.history.replaceState(data, '', url);
     else this.browser.history.pushState(data, '', url);
@@ -150,6 +191,7 @@ export class NavigationController {
     }
     const replay = this.historyReplay;
     this.historyReplay = null;
+    if (!replay && index !== this.historyIndex) this.rememberScroll();
     if (replay?.index === index && this.app.account.isCurrentSession(replay.session)) {
       return this.commitHistoryRoute(route, index, replay.shoppingPlanId);
     }
@@ -207,6 +249,9 @@ export class NavigationController {
     replace = false, fromHistory = false, next = null, nextPlanId = null,
     planMode, planId, shoppingPlanId, filters, favoriteFilters, nextPlanMode = null,
   } = {}) {
+    if (!fromHistory) this.rememberScroll();
+    this.pendingScrollRestore = fromHistory && ['recipes', 'favorites'].includes(view)
+      ? {index: this.historyIndex, owner: this.state.session.id, view} : null;
     this.navigationDecision = null;
     this.app.plans.transfer.cancel();
     this.app.plans.clearTransferUndo();
@@ -243,7 +288,10 @@ export class NavigationController {
     this.app.render();
     if (!this.app.initializingSession) await this.app.loadView(view);
     if (this.app.isCurrentRequest('view', request)) {
-      this.root.querySelector?.('#main-content')?.focus({preventScroll: fromHistory});
+      if (!this.app.introDialog?.open) {
+        this.root.querySelector?.('#main-content')?.focus({preventScroll: fromHistory});
+      }
+      if (fromHistory && ['recipes', 'favorites'].includes(view)) this.restoreScroll();
     }
   }
 

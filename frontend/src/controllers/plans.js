@@ -66,7 +66,14 @@ export class PlansController {
     }
     this.editorDraft = this.state.planDraft;
     this.transfer.cancel();
-    return {options: {open, query: this.libraryQuery}, scroll: {left, top}};
+    const showDrafts = this.state.view === 'plans' && this.state.planMode === 'list'
+      || this.state.view === 'shopping';
+    const owner = this.state.session.id;
+    const newDraft = showDrafts && owner != null && Boolean(this.planDrafts.get(owner, null)?.dirty);
+    const draftIds = showDrafts && owner != null
+      ? (this.state.plans ?? []).filter(({id}) => this.planDrafts.get(owner, id)?.dirty).map(({id}) => id)
+      : [];
+    return {options: {open, query: this.libraryQuery, newDraft, draftIds}, scroll: {left, top}};
   }
 
   restoreRender({left, top}) {
@@ -194,6 +201,7 @@ export class PlansController {
       draft, planId, dayIndex, mealType, slot, startDate: plan.start_date, query: '',
       recipes: compatibleFavorites(this.state.favorites, mealType),
       recipeId: slot?.recipe_id ?? null,
+      defaultServings: draft.generationServings ?? 1,
       session: this.app.account.sessionContext(),
     };
     this.transfer.cancel();
@@ -403,6 +411,8 @@ export class PlansController {
     if (status) status.textContent = draftStatus(this.state);
     const discard = this.root.querySelector?.('[data-action="discard-draft"]');
     if (discard) discard.hidden = Boolean(planDraft.plan.id && !planDraft.dirty);
+    const save = this.root.querySelector?.('[data-save-plan]');
+    if (save) save.disabled = Boolean(this.state.busy || plan.id && !planDraft.dirty);
     const shopping = this.root.querySelector?.('[data-save-shopping]');
     if (shopping) shopping.textContent = plan.id && !planDraft.dirty
       ? 'Перейти к покупкам' : 'Сохранить и перейти к покупкам';
@@ -484,9 +494,9 @@ export class PlansController {
     const viewVersion = this.app.requestVersions.get('view');
     let draft;
     await this.app.runMutation('duplicate-plan', async () => {
-      const [source, favorites] = await Promise.all([this.app.api.getPlan(planId), this.app.api.getFavorites()]);
+      const source = await this.app.api.getPlan(planId);
       if (!this.app.isCurrentRequest('duplicate', request) || this.app.requestVersions.get('view') !== viewVersion) return;
-      draft = duplicatePlanDraft(source, favorites);
+      draft = duplicatePlanDraft(source, this.state.favorites ?? []);
       this.planDrafts.put(userId, null, draft);
     });
     if (draft && this.app.isCurrentRequest('duplicate', request)) await this.openPlanEditor('new');
@@ -545,6 +555,7 @@ export class PlansController {
     if (this.dialog.open || this.state.view !== 'plans' || !hasWorkspace(session) || !planDraft
       || this.editablePlanId() === null || this.state.busy) return;
     const {plan} = planDraft;
+    if (plan.id && !planDraft.dirty) return plan.id;
     const context = this.app.account.sessionContext();
 
     if (!hasValidPlanDates(plan) || !plan.enabled_meals.length) {
@@ -555,7 +566,7 @@ export class PlansController {
       return;
     }
     const unavailable = this.state.favoritesStatus === 'ready'
-      && unavailableDraftSlot(plan, this.state.activePlan, this.state.favorites);
+      && unavailableDraftSlot(plan, this.state.activePlan, this.state.favorites, planDraft.copiedSlots);
     if (unavailable) {
       this.state.error = new ApiError({type: 'validation',
         message: `День ${unavailable.day_index + 1}, ${MEAL_LABELS[unavailable.meal_type]}: выберите подходящий активный рецепт из избранного.`,
@@ -587,6 +598,7 @@ export class PlansController {
       this.app.beginRequest('plans');
       this.app.beginRequest('active-plan');
       this.app.shopping.invalidateShopping();
+      this.app.shopping.noteRecalculation(saved.id, saved.invalidated_purchases);
       this.state.plans = null;
       this.state.plansStatus = 'idle';
       Object.assign(this.state, {

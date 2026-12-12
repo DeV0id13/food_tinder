@@ -8,10 +8,31 @@ export class ShoppingController {
     this.root = app.root;
     this.state = app.state;
     this.pending = new Map();
+    this.recalculations = new Map();
   }
 
   resetPending() {
     this.pending.clear();
+    this.recalculations.clear();
+  }
+
+  noteRecalculation(planId, count) {
+    if (Number.isInteger(count) && count > 0) {
+      this.recalculations.set(planId, (this.recalculations.get(planId) ?? 0) + count);
+    }
+  }
+
+  reportRecalculation(planId) {
+    const ids = planId === 'all' ? [...this.recalculations.keys()] : [planId];
+    const count = ids.reduce((total, id) => total + (this.recalculations.get(id) ?? 0), 0);
+    for (const id of ids) this.recalculations.delete(id);
+    if (count) this.app.toast(`После изменения рациона сброшено отметок: ${count}. Проверьте покупки.`);
+  }
+
+  restoreMixedMarks() {
+    for (const control of this.root.querySelectorAll?.('input[data-partial-purchase]') ?? []) {
+      control.indeterminate = true;
+    }
   }
 
   async waitForPending() {
@@ -33,6 +54,10 @@ export class ShoppingController {
     if (!current()) return;
     if (this.state.plansStatus === 'ready') {
       this.reconcileSelection();
+      const planIds = new Set(this.state.plans.map(({id}) => id));
+      for (const id of this.recalculations.keys()) {
+        if (!planIds.has(id)) this.recalculations.delete(id);
+      }
       if (this.state.plans.length) await this.loadShopping();
       else this.invalidateShopping();
     }
@@ -66,6 +91,7 @@ export class ShoppingController {
       if (!current()) return;
       this.state.shopping = shopping;
       this.state.shoppingStatus = 'ready';
+      if (this.state.view === 'shopping') this.reportRecalculation(planId);
     } catch (error) {
       if (!current()) return;
       // Another tab may have deleted the selected plan after the list was loaded.
@@ -104,7 +130,11 @@ export class ShoppingController {
   async setPurchased(planId, ingredientId, purchased) {
     const control = this.root.querySelector?.(`#purchase-${ingredientId}`);
     const resetControl = () => {
-      if (control) control.checked = Boolean(this.state.shopping?.items.find((entry) => entry.ingredient_id === ingredientId)?.purchased);
+      if (control) {
+        const item = this.state.shopping?.items.find((entry) => entry.ingredient_id === ingredientId);
+        control.checked = Boolean(item?.purchased);
+        control.indeterminate = Boolean(item?.partially_purchased);
+      }
     };
     if (this.state.busy || this.pending.has(ingredientId) || planId !== this.editableShoppingPlanId()) {
       resetControl();
@@ -112,13 +142,13 @@ export class ShoppingController {
     }
     const shopping = this.state.shopping;
     const item = shopping.items.find((entry) => entry.ingredient_id === ingredientId);
-    if (!item || item.purchased === purchased) return;
+    if (!item || item.purchased === purchased && !item.partially_purchased) return;
     const context = this.app.account.sessionContext();
     const current = () => this.app.account.isCurrentSession(context);
     const displayed = () => current() && this.state.shopping === shopping && this.state.shoppingPlanId === planId;
-    const updateMark = (value) => {
+    const updateMark = (value, partial = false) => {
       shopping.items = shopping.items.map((entry) => entry.ingredient_id === ingredientId
-        ? {...entry, purchased: value} : entry);
+        ? {...entry, purchased: value, ...(entry.partially_purchased || partial ? {partially_purchased: partial} : {})} : entry);
     };
     this.state.shoppingPending.add(ingredientId);
     updateMark(purchased);
@@ -135,7 +165,7 @@ export class ShoppingController {
       await this.app.api.setPurchased(planId, ingredientId, {purchased, quantity_version: item.quantity_version});
     } catch (reason) {
       error = reason;
-      if (displayed()) updateMark(item.purchased);
+      if (displayed()) updateMark(item.purchased, item.partially_purchased);
     } finally {
       if (this.pending.get(ingredientId) === pending) this.pending.delete(ingredientId);
       if (current()) this.state.shoppingPending.delete(ingredientId);
@@ -167,11 +197,11 @@ export class ShoppingController {
     const progress = this.root.querySelector?.('[data-purchase-progress]');
     if (!progress || !this.state.shopping) return;
     const {items} = this.state.shopping;
-    const marks = new Map(items.map((item) => [item.ingredient_id, item.purchased]));
+    const marks = new Map(items.map((item) => [item.ingredient_id, item]));
     const controls = [...this.root.querySelectorAll('[data-change="purchase"]')];
     const active = this.app.browser?.document?.activeElement;
     const focused = controls.indexOf(active);
-    const hidden = (control) => this.state.hidePurchased && marks.get(Number(control.dataset.ingredientId));
+    const hidden = (control) => this.state.hidePurchased && marks.get(Number(control.dataset.ingredientId))?.purchased;
     if (focused >= 0 && hidden(active)) {
       const next = controls.slice(focused + 1).find((control) => !hidden(control))
         ?? controls.slice(0, focused).reverse().find((control) => !hidden(control))
@@ -180,7 +210,11 @@ export class ShoppingController {
     }
     for (const control of controls) {
       const ingredientId = Number(control.dataset.ingredientId);
-      control.checked = Boolean(marks.get(ingredientId));
+      const mark = marks.get(ingredientId);
+      control.checked = Boolean(mark?.purchased);
+      control.indeterminate = Boolean(mark?.partially_purchased);
+      control.toggleAttribute?.('data-partial-purchase', control.indeterminate);
+      control.setAttribute('aria-label', `${control.indeterminate ? 'Частично куплено' : 'Куплено'}: ${mark?.name ?? ''}`);
       control.setAttribute('aria-disabled', String(this.state.shoppingPending.has(ingredientId)));
       const row = control.closest('li');
       row.hidden = Boolean(hidden(control));
@@ -195,7 +229,7 @@ export class ShoppingController {
     this.root.querySelector('.shopping-progress progress').value = count;
     this.root.querySelector('[data-all-purchased]').hidden = !(this.state.hidePurchased && count === items.length);
     const clear = this.root.querySelector('[data-action="clear-purchases"]');
-    clear.hidden = !count && this.state.shoppingPlanId !== 'all';
+    clear.hidden = !items.some((item) => item.purchased || item.partially_purchased);
     for (const control of this.root.querySelectorAll(
       '[data-change="shopping-plan"], [data-action="refresh-shopping"], [data-action="export-shopping"], [data-action="clear-purchases"]'
     )) control.disabled = Boolean(this.state.busy || this.state.shoppingPending.size);
@@ -203,7 +237,7 @@ export class ShoppingController {
 
   async clearPurchases(planId) {
     if (this.state.busy || this.pending.size || planId !== this.editableShoppingPlanId()
-      || (planId !== 'all' && !this.state.shopping.items.some((item) => item.purchased))) return;
+      || !this.state.shopping.items.some((item) => item.purchased || item.partially_purchased)) return;
     const message = planId === 'all' ? 'Снять все отметки о покупках во всех рационах?'
       : 'Снять все отметки о покупках в выбранном рационе?';
     if (!await this.app.navigation.askConfirmation(message, 'Снять отметки')

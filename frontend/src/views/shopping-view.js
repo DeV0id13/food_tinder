@@ -23,7 +23,7 @@ function checklist(state, items) {
       <label class="shopping-item">
         <input id="purchase-${item.ingredient_id}" type="checkbox" data-change="purchase"
           data-plan-id="${state.shopping.plan_id}" data-ingredient-id="${item.ingredient_id}"
-          aria-label="Куплено: ${escapeAttr(item.name)}" ${item.purchased ? 'checked' : ''} ${state.busy ? 'disabled' : ''}
+          aria-label="${item.partially_purchased ? 'Частично куплено' : 'Куплено'}: ${escapeAttr(item.name)}" ${item.purchased ? 'checked' : ''} ${item.partially_purchased ? 'data-partial-purchase' : ''} ${state.busy ? 'disabled' : ''}
           aria-disabled="${state.shoppingPending.has(item.ingredient_id)}" />
         <span>${escapeHtml(item.name)}</span>
         <b>${escapeHtml(formatShoppingQuantity(item.quantity, item.unit))}</b>
@@ -32,7 +32,7 @@ function checklist(state, items) {
   </section>`).join('');
 }
 
-export function renderShoppingView(state) {
+export function renderShoppingView(state, {newDraft = false} = {}) {
   if (!hasWorkspace(state.session)) {
     return renderStatus({kind: 'error', title: 'Не удалось открыть гостевое пространство',
       action: 'retry-session', actionLabel: 'Повторить'});
@@ -44,7 +44,7 @@ export function renderShoppingView(state) {
     return renderPlansError(state, true);
   }
   if (!state.plans?.length) {
-    return renderStatus({title: 'Сначала создайте рацион', text: 'Добавьте блюда, чтобы собрать список покупок.', action: 'new-plan', actionLabel: 'Создать рацион'});
+    return renderStatus({title: 'Сначала создайте рацион', text: 'Добавьте блюда, чтобы собрать список покупок.', action: 'new-plan', actionLabel: newDraft ? 'Продолжить черновик' : 'Создать рацион'});
   }
   const header = `<div class="page-heading"><h1>Список покупок</h1>${planSelect(state)}</div>`;
   if (state.shoppingStatus === 'loading' || state.shoppingStatus === 'idle') {
@@ -55,6 +55,7 @@ export function renderShoppingView(state) {
   }
   const items = state.shopping?.items || [];
   const purchased = items.filter((item) => item.purchased).length;
+  const hasMarks = items.some((item) => item.purchased || item.partially_purchased);
   const disabled = state.busy || state.shoppingPending.size ? 'disabled' : '';
   return `${header}
     <div class="shopping-layout">
@@ -75,7 +76,7 @@ export function renderShoppingView(state) {
             : `<span>Добавьте блюда в выбранный рацион.</span><button class="text-button" data-action="edit-plan" data-plan-id="${state.shoppingPlanId}">Открыть рацион</button>`}
         </div>`}
         ${items.length ? `<button class="button button-small button-ghost" data-action="clear-purchases"
-          data-plan-id="${state.shopping.plan_id}" ${purchased || state.shoppingPlanId === 'all' ? '' : 'hidden'} ${disabled}>Снять все отметки</button>` : ''}
+          data-plan-id="${state.shopping.plan_id}" ${hasMarks ? '' : 'hidden'} ${disabled}>${state.shoppingPlanId === 'all' ? 'Снять отметки во всех рационах' : 'Снять все отметки'}</button>` : ''}
       </section>
       <aside class="export-card" aria-labelledby="export-title">
         <h2 id="export-title">Скачать список</h2>

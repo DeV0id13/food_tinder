@@ -27,6 +27,7 @@ class ShoppingItem:
     unit: str
     quantity: Decimal
     quantity_version: str = ""
+    partially_purchased: bool = False
 
 
 @dataclass(frozen=True)

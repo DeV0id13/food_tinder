@@ -94,10 +94,12 @@ export function makePlanDraft(saved = null) {
   };
 }
 
-export function duplicatePlanDraft(source, favorites) {
+export function duplicatePlanDraft(source, favorites = []) {
   const draft = makePlanDraft();
-  const allowed = new Map(favorites.map((recipe) => [recipe.id, recipe.meal_types]));
-  const slots = includedSlots(source).filter((slot) => allowed.get(slot.recipe_id)?.includes(slot.meal_type));
+  const allowed = new Map(favorites.filter((recipe) => recipe.is_active !== false)
+    .map((recipe) => [recipe.id, recipe.meal_types]));
+  const slots = includedSlots(source).filter((slot) => slot.recipe_is_active !== false
+    && (slot.recipe_meal_types ?? allowed.get(slot.recipe_id))?.includes(slot.meal_type));
   const copySuffix = ' (копия)';
   const title = [...(source.title || '')].slice(0, 120 - copySuffix.length).join('');
   Object.assign(draft.plan, {
@@ -108,6 +110,8 @@ export function duplicatePlanDraft(source, favorites) {
     slots: structuredClone(slots),
   });
   draft.duplicate = true;
+  draft.duplicateFrom = source.id;
+  draft.copiedSlots = structuredClone(slots);
   draft.dirty = true;
   draft.omitted = source.slots.length - slots.length;
   draft.generationServings = slots[0]?.servings || 1;
@@ -133,6 +137,9 @@ export function planDraftPayload(draft) {
     ...(plan.day_meals ? {day_meals: plan.day_meals} : {}),
     slots: includedSlots(plan).map(({day_index, meal_type, recipe_id, servings}) =>
       ({day_index, meal_type, recipe_id, servings})),
-    ...(plan.id ? {version: plan.version} : {creation_key: draft.creationKey}),
+    ...(plan.id ? {version: plan.version} : {
+      creation_key: draft.creationKey,
+      ...(draft.duplicateFrom ? {duplicate_from: draft.duplicateFrom} : {}),
+    }),
   };
 }

@@ -96,10 +96,16 @@ class EditorCreateSerializer(MealPlanCreateSerializer):
         child=EditorSlotSerializer(), max_length=28, required=False
     )
     creation_key = serializers.UUIDField(required=False)
+    duplicate_from = serializers.IntegerField(
+        required=False,
+        min_value=1,
+        max_value=2**63 - 1,
+        help_text="ID исходного собственного рациона для копирования его активных блюд.",
+    )
 
     def validate(self, attrs: PlanConfig) -> PlanConfig:
         attrs = super().validate(attrs)
-        if "slots" in attrs and "creation_key" not in attrs:
+        if ("slots" in attrs or "duplicate_from" in attrs) and "creation_key" not in attrs:
             raise serializers.ValidationError({"creation_key": ["A creation key is required."]})
         return attrs
 
@@ -152,7 +158,7 @@ class MealPlanSlotSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = MealPlanSlot
-        fields = (
+        fields: tuple[str, ...] = (
             "day_index",
             "meal_type",
             "recipe_id",
@@ -160,23 +166,35 @@ class MealPlanSlotSerializer(serializers.ModelSerializer):
             "servings",
             "recipe_image_url",
         )
-        read_only_fields = fields
+        read_only_fields: tuple[str, ...] = fields
 
     def get_recipe_image_url(self, slot: MealPlanSlot) -> str:
         return recipe_image_url(slot.recipe)
 
 
-class MealPlanDetailSerializer(MealPlanSummarySerializer):
-    slots = serializers.SerializerMethodField()
+class MealPlanDetailSlotSerializer(MealPlanSlotSerializer):
+    recipe_is_active = serializers.BooleanField(source="recipe.is_active", read_only=True)
+    recipe_meal_types = PlanMealsField(source="recipe.meal_types", read_only=True)
 
-    class Meta(MealPlanSummarySerializer.Meta):
-        fields = (*MealPlanSummarySerializer.Meta.fields, "slots")
+    class Meta(MealPlanSlotSerializer.Meta):
+        fields = (*MealPlanSlotSerializer.Meta.fields, "recipe_is_active", "recipe_meal_types")
         read_only_fields = fields
 
-    @extend_schema_field(MealPlanSlotSerializer(many=True))
+
+class MealPlanDetailSerializer(MealPlanSummarySerializer):
+    slots = serializers.SerializerMethodField()
+    invalidated_purchases = serializers.IntegerField(
+        read_only=True, required=False, help_text="Сброшенные отметки при успешном изменении."
+    )
+
+    class Meta(MealPlanSummarySerializer.Meta):
+        fields = (*MealPlanSummarySerializer.Meta.fields, "slots", "invalidated_purchases")
+        read_only_fields = fields
+
+    @extend_schema_field(MealPlanDetailSlotSerializer(many=True))
     def get_slots(self, obj: MealPlan) -> list[dict[str, object]]:
         slots = sorted(
             obj.slots.all(),
             key=lambda slot: (slot.day_index, MEAL_ORDER.get(slot.meal_type, len(MEAL_ORDER))),
         )
-        return cast(list[dict[str, object]], MealPlanSlotSerializer(slots, many=True).data)
+        return cast(list[dict[str, object]], MealPlanDetailSlotSerializer(slots, many=True).data)

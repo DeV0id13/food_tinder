@@ -33,13 +33,24 @@ def render_csv(items: list[ShoppingItem]) -> bytes:
     return buffer.getvalue().encode("utf-8-sig")
 
 
+def format_txt_quantity(item: ShoppingItem) -> str:
+    quantity = format_quantity(item.quantity)
+    if item.unit in ("g", "ml") and int(quantity) >= 1000:
+        whole, fraction = divmod(int(quantity), 1000)
+        suffix = f",{fraction:03d}".rstrip("0") if fraction else ""
+        unit = "кг" if item.unit == "g" else "л"
+        return f"{whole}{suffix} {unit}"
+    unit = {"g": "г", "ml": "мл", "pcs": "шт."}.get(item.unit, item.unit)
+    return f"{quantity} {unit}"
+
+
 def render_txt(items: list[ShoppingItem], purchased: set[int] | None = None) -> bytes:
     if not items:
         return f"{EMPTY_TXT_MESSAGE}\n".encode()
     marks = purchased or set()
     lines = [
-        f"[{'x' if item.ingredient_id in marks else ' '}] "
-        f"{item.name} — {format_quantity(item.quantity)} {item.unit}"
+        f"[{'x' if item.ingredient_id in marks else '-' if item.partially_purchased else ' '}] "
+        f"{item.name} — {format_txt_quantity(item)}"
         for item in items
     ]
     return ("\n".join(lines) + "\n").encode()
