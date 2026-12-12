@@ -95,8 +95,13 @@ def test_all_export_formats_show_rounded_up_whole_grams_millilitres_and_pieces()
 
 @pytest.mark.parametrize(
     ("quantity", "unit", "expected"),
-    [(999, "g", "999 г"), (1000, "g", "1 кг"), (1254, "g", "1,254 кг"),
-     (1001, "ml", "1,001 л"), (2, "pcs", "2 шт.")],
+    [
+        (999, "g", "999 г"),
+        (1000, "g", "1 кг"),
+        (1254, "g", "1,254 кг"),
+        (1001, "ml", "1,001 л"),
+        (2, "pcs", "2 шт."),
+    ],
 )
 def test_txt_matches_screen_units(quantity, unit, expected):
     item = ShoppingItem(1, "Продукт", unit, Decimal(quantity))

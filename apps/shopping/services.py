@@ -149,7 +149,9 @@ def all_shopping_data(
     items = [
         replace(
             item,
-            partially_purchased=item.ingredient_id in complete and item.ingredient_id in incomplete,
+            partially_purchased=(
+                item.ingredient_id in complete and item.ingredient_id in incomplete
+            ),
             quantity_version=sha256(
                 "|".join(
                     f"{plan_id}:{part.quantity_version}"

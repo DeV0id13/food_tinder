@@ -177,6 +177,13 @@ test('shopping checklist groups known ingredients, uses a fallback and labels pu
   const filtered = renderShell(state);
   assert.match(filtered, /<li class="is-purchased" hidden>[\s\S]*?Куплено: Рис/);
   assert.match(filtered, /Куплено 1 из 2/);
+  state.shoppingPlanId = 'all';
+  state.shopping.plan_id = 'all';
+  state.shopping.items[1].partially_purchased = true;
+  const mixed = renderShell(state);
+  assert.match(mixed, /aria-label="Частично куплено: Трюфель"[^>]*data-partial-purchase/);
+  assert.match(mixed, /Снять отметки во всех рационах/);
+  assert.match(mixed, /Куплено 1 из 2/);
 });
 
 test('shopping categories match ingredient words, including yogurt and cucumbers', () => {
@@ -334,7 +341,11 @@ test('daily schedule survives duplication and serialization and contributes to p
   };
   assert.deepEqual(buildPlanDays(plan).map((day) => day.meals.length), [2, 0, 1]);
   assert.deepEqual(planProgress(plan), {filled: 1, total: 3});
-  const copy = duplicatePlanDraft(plan, [{id: 1, meal_types: ['dinner']}]);
+  plan.slots[0].recipe_is_active = true;
+  plan.slots[0].recipe_meal_types = ['dinner'];
+  const copy = duplicatePlanDraft(plan, []);
+  assert.deepEqual(copy.plan.slots, plan.slots);
+  assert.equal(planDraftPayload(copy).duplicate_from, plan.id);
   assert.deepEqual(copy.plan.day_meals, plan.day_meals);
   assert.notEqual(copy.plan.day_meals, plan.day_meals);
   assert.deepEqual(planDraftPayload(copy).day_meals, plan.day_meals);

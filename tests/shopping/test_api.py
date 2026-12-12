@@ -92,8 +92,13 @@ def txt_rows(response):
         name, rest = line.removeprefix("[ ] ").rsplit(" — ", 1)
         quantity, unit = rest.split(" ")
         # TXT is for people; normalize it back to API base units for comparison.
-        base_unit, scale = {"г": ("g", 1), "мл": ("ml", 1), "шт.": ("pcs", 1),
-                            "кг": ("g", 1000), "л": ("ml", 1000)}[unit]
+        base_unit, scale = {
+            "г": ("g", 1),
+            "мл": ("ml", 1),
+            "шт.": ("pcs", 1),
+            "кг": ("g", 1000),
+            "л": ("ml", 1000),
+        }[unit]
         value = Decimal(quantity.replace(",", ".")) * scale
         rows.append((name, str(int(value)), base_unit))
     return rows

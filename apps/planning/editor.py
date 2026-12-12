@@ -126,7 +126,11 @@ def _replace_slots(
         else:
             candidate = recipes.get(recipe_id)
             copied = copied_addresses is not None and (day, meal, recipe_id) in copied_addresses
-            if candidate is None or not candidate.is_active or (recipe_id not in favorites and not copied):
+            if (
+                candidate is None
+                or not candidate.is_active
+                or (recipe_id not in favorites and not copied)
+            ):
                 raise ValidationError(
                     {"slots": [f"Day {day + 1}, {meal}: choose an active favorite recipe."]}
                 )
@@ -196,9 +200,7 @@ def create_plan(
     copied_addresses = None
     if duplicate_from is not None:
         source = get_locked_plan_for_user(user=user, plan_id=duplicate_from)
-        copied_addresses = set(
-            source.slots.values_list("day_index", "meal_type", "recipe_id")
-        )
+        copied_addresses = set(source.slots.values_list("day_index", "meal_type", "recipe_id"))
 
     plan = MealPlan.objects.create(
         user=user, creation_key=creation_key, creation_digest=digest, **config
