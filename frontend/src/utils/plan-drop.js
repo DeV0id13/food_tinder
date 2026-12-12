@@ -68,11 +68,14 @@ export function planDrop(source, destination, draft, favorites) {
 }
 
 // The existing editor allows a saved recipe to remain at its original address.
-export function unavailableDraftSlot(plan, saved, favorites) {
+export function unavailableDraftSlot(plan, saved, favorites, copiedSlots = []) {
   return plan.slots.find((slot) => {
     if (!validSlot(plan, slot)) return true;
     const original = slotFor(saved, slot.day_index, slot.meal_type);
     if (original?.recipe_id === slot.recipe_id) return false;
+    if (copiedSlots.some((copy) => copy.day_index === slot.day_index
+      && copy.meal_type === slot.meal_type && copy.recipe_id === slot.recipe_id
+      && copy.recipe_is_active !== false)) return false;
     return Boolean(canTransferRecipe(favorites.find(({id}) => id === slot.recipe_id), slot.meal_type));
   });
 }

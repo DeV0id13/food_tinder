@@ -52,7 +52,7 @@ export function renderSlotPicker(picker, favoritesStatus) {
         <div id="picker-results" class="picker-results" data-picker-results>${renderPickerResults(picker, favoritesStatus)}</div>
         <div class="picker-footer">
           <p data-picker-selection role="status">${escapeHtml(pickedRecipeTitle(picker))}</p>
-          <label>Порции<input name="servings" type="number" min="1" max="20" step="1" value="${picker.slot?.servings || 1}" required /></label>
+          <label>Порции<input name="servings" type="number" min="1" max="20" step="1" value="${picker.slot?.servings ?? picker.defaultServings ?? 1}" required /></label>
           <button class="button button-primary" type="submit" ${picker.recipeId ? '' : 'disabled'}>Добавить в черновик</button>
         </div>
       </fieldset>

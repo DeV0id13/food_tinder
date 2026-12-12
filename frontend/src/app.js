@@ -50,6 +50,7 @@ export class FoodTinderApp {
     const previousNav = this.motion.captureNavigation(this.state.view);
     this.root.innerHTML = renderShell(this.state, options);
     this.plans.restoreRender(scroll);
+    this.shopping.restoreMixedMarks();
     this.motion.animateNavigation(previousNav);
     this.motion.sync();
     if (this.state.lastSwipe && this.state.lastSwipe !== this.renderedSwipe) this.motion.notice();
