@@ -28,9 +28,6 @@ function metrics(recipe) {
 }
 
 export function renderFeatureRecipe(recipe, {isFavorite = false, busy = false} = {}) {
-  const nextMidnight = new Date();
-  nextMidnight.setUTCHours(24, 0, 0, 0);
-  const retryTime = new Intl.DateTimeFormat('ru', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}).format(nextMidnight);
   return `<article class="feature-recipe" data-recipe-id="${recipe.id}">
     <div class="feature-body">
       <h1>${renderUnbrokenTitle(recipe.title)}</h1>
@@ -38,12 +35,11 @@ export function renderFeatureRecipe(recipe, {isFavorite = false, busy = false} =
       ${recipeFacts(recipe, true)}
       ${metrics(recipe)}
       <button class="text-button" data-action="recipe-detail" data-recipe-id="${recipe.id}">Смотреть рецепт</button>
-      <div class="swipe-buttons" aria-label="Действия с рецептом" aria-describedby="swipe-help" role="group">
+      <div class="swipe-buttons" aria-label="Действия с рецептом" role="group">
         <button class="button button-dislike" data-action="swipe" data-swipe="dislike" data-recipe-id="${recipe.id}" ${busy ? 'disabled' : ''}>Не сегодня</button>
         <button class="button button-primary" data-action="swipe" data-swipe="like" data-recipe-id="${recipe.id}" ${busy ? 'disabled' : ''}>Нравится</button>
         ${favoriteButton(recipe, isFavorite, busy)}
       </div>
-      <p class="form-help swipe-help" id="swipe-help">«Нравится» сохраняет блюдо и листает дальше. Закладка только сохраняет. «Не сегодня» скрывает блюдо до ${retryTime}.</p>
     </div>
     <div class="feature-photo-wrap">${picture(recipe, 'feature-photo')}</div>
   </article>`;

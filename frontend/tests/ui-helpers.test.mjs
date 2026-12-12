@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {compatibleFavorites, buildPlanDays, slotFor, duplicatePlanDraft, planDraftPayload, planContentKey, planProgress} from '../src/utils/plans.js';
 import {apiErrorMessage, validationMessages} from '../src/api/errors.js';
 import {renderFeedView, visibleFeedRecipes} from '../src/views/feed-view.js';
-import {renderRecipeDetail} from '../src/components/recipe-card.js';
+import {renderFeatureRecipe, renderRecipeDetail} from '../src/components/recipe-card.js';
+import {FEED_INTRO_KEY, showFeedIntroduction} from '../src/utils/feed-introduction.js';
 import {formatIngredientQuantity, formatQuantity, formatShoppingQuantity} from '../src/utils/format.js';
 import {filterRecipes} from '../src/utils/search.js';
 import {renderRecipesView} from '../src/views/recipes-view.js';
@@ -362,4 +363,50 @@ test('account errors are localized and recipe detail exposes bookmark and nutrit
   assert.match(html, /data-action="toggle-favorite" data-recipe-id="42" aria-pressed="true"/);
   assert.match(html, /aria-label="На одну порцию"/);
   assert.match(html, /100&nbsp;₽/);
+});
+
+test('feed rules are shown on the first visit only and never take space in the recipe card', () => {
+  const values = new Map();
+  const browser = {localStorage: {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  }};
+  const makeDialog = () => Object.assign(new EventTarget(), {
+    open: false, showModal() { this.open = true; },
+  });
+  const first = makeDialog();
+  assert.equal(showFeedIntroduction(first, browser), true);
+  assert.equal(first.open, true);
+  assert.equal(values.get(FEED_INTRO_KEY), '1');
+  first.open = false;
+  assert.equal(showFeedIntroduction(first, browser), false);
+  assert.equal(showFeedIntroduction(makeDialog(), browser), false);
+  assert.equal(showFeedIntroduction(makeDialog(), {localStorage: {
+    getItem: () => null, setItem() {},
+  }}), true);
+  const html = renderFeatureRecipe({id: 1, title: 'Омлет', cooking_time_minutes: 10,
+    difficulty: 'easy', meal_types: ['breakfast'], base_servings: 1});
+  assert.doesNotMatch(html, /swipe-help|сохраняет блюдо и листает дальше/);
+  assert.match(html, /data-swipe="like"/);
+  assert.match(html, /data-swipe="dislike"/);
+});
+
+test('feed introduction falls back to tab storage when persistent storage is blocked', () => {
+  const values = new Map();
+  const browser = {
+    get localStorage() { throw new Error('Storage disabled'); },
+    sessionStorage: {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+    },
+  };
+  const makeDialog = () => Object.assign(new EventTarget(), {
+    open: false, showModal() { this.open = true; },
+  });
+  assert.equal(showFeedIntroduction(makeDialog(), browser), true);
+  assert.equal(showFeedIntroduction(makeDialog(), browser), false);
+  const blocked = makeDialog();
+  assert.equal(showFeedIntroduction(blocked, {}), true);
+  blocked.open = false;
+  assert.equal(showFeedIntroduction(blocked, {}), false);
 });
