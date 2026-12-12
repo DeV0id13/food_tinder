@@ -539,7 +539,6 @@ ft-photo:not([data-photo-state='error']) > .recipe-photo-placeholder { display: 
 }
 
 .detail-full-title p { overflow-wrap: anywhere; hyphens: none; }
-.swipe-help { max-width: 46ch; }
 .auth-form input[aria-invalid="true"] { border-color: var(--accent); }
 
 .tile-title-button::after { position: absolute; inset: 0; content: ''; }
@@ -788,6 +787,21 @@ dialog {
 }
 
 dialog:has(.detail-intro) { width: min(76rem, calc(100% - 2rem)); }
+
+#feed-intro-dialog { width: min(32rem, calc(100% - 2rem)); }
+
+.feed-intro {
+  display: grid;
+  gap: 1.25rem;
+  padding: clamp(1.25rem, 5vw, 2rem);
+}
+
+.feed-intro h2 { font-size: clamp(1.75rem, 5vw, 2.25rem); }
+.feed-intro-rules { display: grid; gap: 0.75rem; margin: 0; }
+.feed-intro-rules div { display: grid; gap: 0.25rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.feed-intro-rules dt { font-weight: 600; }
+.feed-intro-rules dd { margin: 0; color: var(--muted); }
+.feed-intro form .button { width: 100%; }
 
 dialog::backdrop { background: rgb(25 23 19 / 0.65); }
 body:has(dialog[open]) { overflow: hidden; }

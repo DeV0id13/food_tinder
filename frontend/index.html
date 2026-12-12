@@ -13,6 +13,29 @@
       <div class="initial-loader" role="status">Загружаем FoodTinder…</div>
     </div>
     <dialog id="app-dialog" aria-label="Рецепт" aria-labelledby="dialog-title"></dialog>
+    <dialog id="feed-intro-dialog" aria-labelledby="feed-intro-title">
+      <div class="feed-intro">
+        <h2 id="feed-intro-title">Как работает лента</h2>
+        <dl class="feed-intro-rules">
+          <div>
+            <dt>Нравится</dt>
+            <dd>Сохраняет рецепт в избранном и показывает следующее блюдо.</dd>
+          </div>
+          <div>
+            <dt>Избранное</dt>
+            <dd>Добавляет или убирает рецепт из избранного, не перелистывая ленту.</dd>
+          </div>
+          <div>
+            <dt>Не сегодня</dt>
+            <dd>Скрывает блюдо до следующего ежедневного обновления ленты.</dd>
+          </div>
+        </dl>
+        <p class="form-help">Лайк или пропуск можно отменить в течение 5 секунд.</p>
+        <form method="dialog">
+          <button type="submit" class="button button-primary" autofocus>Понятно</button>
+        </form>
+      </div>
+    </dialog>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
