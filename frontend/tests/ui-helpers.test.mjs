@@ -15,7 +15,7 @@ import {createInitialState, clearPrivateState} from '../src/state/state.js';
 import {ApiError} from '../src/api/errors.js';
 import {groupShoppingItems} from '../src/utils/shopping.js';
 
-test('account screens use product language and registration explains the password and automatic login', () => {
+test('account screens keep forms concise while registration explains password requirements', () => {
   const state = createInitialState();
   for (const [tab, title] of [['login', 'Вход'], ['register', 'Регистрация']]) {
     state.authTab = tab;
@@ -24,13 +24,12 @@ test('account screens use product language and registration explains the passwor
     assert.match(html, /<label(?:\s[^>]*)?>\s*Электронная почта/);
     assert.match(html, new RegExp(`data-form="${tab}"`));
     assert.doesNotMatch(html, /backend|CSRF|cookie|localStorage|reload|Session/i);
+    assert.doesNotMatch(html, /Все функции доступны без входа|Гостевые данные сохраняются|данные гостя будут удалены|После регистрации вход выполнится автоматически|рационы и покупки сохранятся/);
   }
   const register = renderAuthView(state);
   assert.match(register, /name="first_name"[^>]*required/);
   assert.match(register, /aria-describedby="password-help"/);
   assert.match(register, /id="password-help"[^>]*>[^<]*10\s+символов[^<]*латинск[^<]*цифр[^<]*_/);
-  assert.match(register, /После регистрации вход выполнится автоматически/);
-  assert.match(register, /рационы и покупки сохранятся/);
   state.session = {authenticated: true, id: 1, email: 'person@example.com'};
   assert.doesNotMatch(renderAuthView(state), /Django|cookie|localStorage/i);
 });
