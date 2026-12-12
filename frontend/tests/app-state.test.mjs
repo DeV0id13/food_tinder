@@ -875,7 +875,8 @@ test('new plan stays local until explicit save and survives a failed save with t
 
 test('unsaved navigation can be canceled and an accepted Back keeps the draft for Forward', async () => {
   const browser = createBrowser('/plans');
-  const api = {getSession: async () => userA, getPlan: async () => savedPlan()};
+  const api = {getSession: async () => userA, getPlan: async () => savedPlan(),
+    getPlans: async () => [savedPlan()]};
   const app = createApp(api, browser);
   await app.start();
   await app.plans.openPlanEditor('edit', 1);
@@ -892,6 +893,7 @@ test('unsaved navigation can be canceled and an accepted Back keeps the draft fo
   browser.history.back();
   await app.navigation.resolveNavigationDecision(false);
   assert.equal(browser.location.search, '');
+  await new Promise(setImmediate);
   assert.match(app.root.innerHTML, /Продолжить черновик/);
   browser.history.forward();
   await new Promise(setImmediate);

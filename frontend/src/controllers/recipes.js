@@ -161,6 +161,7 @@ export class RecipesController {
     }
     if (current()) {
       this.paintCatalogPreservingBookmark();
+      this.app.navigation.restoreScroll();
       if (animate && this.state.view === 'recipes' && state.catalogStatus === 'ready') {
         this.app.motion.page('catalog');
       }

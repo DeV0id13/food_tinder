@@ -15,6 +15,7 @@ export class NavigationController {
     this.authReturnPlanMode = null;
     this.historyIndex = this.browser?.history.state?.foodTinderIndex ?? 0;
     this.historyScroll = new Map();
+    this.pendingScrollRestore = null;
     if (this.browser?.history && 'scrollRestoration' in this.browser.history) {
       this.browser.history.scrollRestoration = 'manual';
     }
@@ -92,6 +93,16 @@ export class NavigationController {
   }
 
   restoreScroll() {
+    const pending = this.pendingScrollRestore;
+    if (!pending) return;
+    if (pending.index !== this.historyIndex || pending.view !== this.state.view
+      || pending.owner !== this.state.session.id) {
+      this.pendingScrollRestore = null;
+      return;
+    }
+    const ready = pending.view === 'recipes' ? this.state.catalogStatus : this.state.favoritesStatus;
+    if (ready !== 'ready') return;
+    this.pendingScrollRestore = null;
     const saved = this.historyScroll.get(this.historyIndex);
     if (saved?.owner === this.state.session.id) this.browser?.scrollTo?.(0, saved.y);
   }
@@ -239,6 +250,8 @@ export class NavigationController {
     planMode, planId, shoppingPlanId, filters, favoriteFilters, nextPlanMode = null,
   } = {}) {
     if (!fromHistory) this.rememberScroll();
+    this.pendingScrollRestore = fromHistory && ['recipes', 'favorites'].includes(view)
+      ? {index: this.historyIndex, owner: this.state.session.id, view} : null;
     this.navigationDecision = null;
     this.app.plans.transfer.cancel();
     this.app.plans.clearTransferUndo();

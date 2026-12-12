@@ -54,6 +54,10 @@ export class ShoppingController {
     if (!current()) return;
     if (this.state.plansStatus === 'ready') {
       this.reconcileSelection();
+      const planIds = new Set(this.state.plans.map(({id}) => id));
+      for (const id of this.recalculations.keys()) {
+        if (!planIds.has(id)) this.recalculations.delete(id);
+      }
       if (this.state.plans.length) await this.loadShopping();
       else this.invalidateShopping();
     }

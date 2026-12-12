@@ -158,7 +158,7 @@ class MealPlanSlotSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = MealPlanSlot
-        fields = (
+        fields: tuple[str, ...] = (
             "day_index",
             "meal_type",
             "recipe_id",
@@ -166,7 +166,7 @@ class MealPlanSlotSerializer(serializers.ModelSerializer):
             "servings",
             "recipe_image_url",
         )
-        read_only_fields = fields
+        read_only_fields: tuple[str, ...] = fields
 
     def get_recipe_image_url(self, slot: MealPlanSlot) -> str:
         return recipe_image_url(slot.recipe)

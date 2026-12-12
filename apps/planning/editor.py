@@ -1,7 +1,7 @@
 from datetime import date
 from hashlib import sha256
 from json import dumps
-from typing import TypedDict
+from typing import TypedDict, cast
 from uuid import UUID
 
 from rest_framework import status
@@ -240,9 +240,10 @@ def update_plan(plan: MealPlan, config: PlanConfig, slots: list[SlotData], versi
     if config_changed or slots_changed:
         _increment_version(plan, *config)
     if slots_changed:
-        return sum(
-            result
-            for _, result in plan_slots_changed.send(sender=MealPlan, plan=plan)
-            if isinstance(result, int)
+        # Signal receivers can return arbitrary values; the shopping receiver
+        # returns the exact number of deleted marks.
+        results = cast(
+            list[tuple[object, object]], plan_slots_changed.send(sender=MealPlan, plan=plan)
         )
+        return sum(result for _, result in results if isinstance(result, int))
     return 0

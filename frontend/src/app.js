@@ -57,6 +57,7 @@ export class FoodTinderApp {
     this.renderedSwipe = this.state.lastSwipe;
     this.recipes.updateSwipeNotice();
     this.recipes.syncDetailFavorite();
+    this.navigation.restoreScroll();
     if (this.state.view === 'feed' && !this.state.initialLoading && !this.state.checkingSession
       && !this.dialog.open) {
       showFeedIntroduction(this.introDialog, this.browser);
